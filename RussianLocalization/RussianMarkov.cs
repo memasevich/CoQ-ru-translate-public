@@ -405,16 +405,20 @@ namespace RussianLocalization
                 var pages = book.Pages;
                 if (pages == null || pages.Count == 0) return;
 
-                int cyrCount = 0, latCount = 0;
+                int cyrCount = 0, latCount = 0, latinWordCount = 0;
                 for (int i = 0; i < pages.Count; i++)
                 {
                     var page = pages[i];
                     if (page == null) continue;
                     CountLetters(page.Title, ref cyrCount, ref latCount);
+                    latinWordCount += CountLatinWords(page.Title);
                     if (page.Lines != null)
                     {
                         for (int j = 0; j < page.Lines.Count; j++)
+                        {
                             CountLetters(page.Lines[j], ref cyrCount, ref latCount);
+                            latinWordCount += CountLatinWords(page.Lines[j]);
+                        }
                     }
                 }
 
@@ -422,7 +426,9 @@ namespace RussianLocalization
                 // Старые книги могли быть частично переведены пословно: несколько русских
                 // слов есть, а основное тело всё ещё английское. Такие книги надо
                 // перегенерировать, иначе они навсегда остаются «английской простынёй».
-                bool mostlyEnglish = latCount > 0 && cyrCount * 2 < latCount;
+                // 5+ латинских слов длиной от 4 букв — признак английского текста;
+                // 1-2 латинских имени (Kyakukya, Joppa) книгу не перегенерируют.
+                bool mostlyEnglish = (latCount > 0 && cyrCount * 2 < latCount) || latinWordCount >= 5;
 
                 bool titleNeedsRussian = !string.IsNullOrEmpty(book.Title) && !ContainsCyrillicChar(book.Title);
                 bool displayNeedsRussian = book.ParentObject != null &&
@@ -471,6 +477,28 @@ namespace RussianLocalization
                 if ((c >= 'а' && c <= 'я') || (c >= 'А' && c <= 'Я') || c == 'ё' || c == 'Ё') cyr++;
                 else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) lat++;
             }
+        }
+
+        /// <summary>
+        /// Длинный латинский «словесный» отрезок в странице марковской книги —
+        /// верный признак непереведённого английского текста.
+        /// </summary>
+        private static int CountLatinWords(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return 0;
+            int count = 0;
+            int run = 0;
+            for (int i = 0; i <= s.Length; i++)
+            {
+                char c = i < s.Length ? s[i] : ' ';
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) run++;
+                else
+                {
+                    if (run >= 4) count++;
+                    run = 0;
+                }
+            }
+            return count;
         }
 
         private static bool ContainsCyrillicChar(string s)
