@@ -4995,6 +4995,11 @@ namespace RussianLocalization
             string openingRu;
             if (TryTranslateOpeningStory(text, out openingRu)) return openingRu;
 
+            // Многоабзацные тексты (гравировки, описания): переводим по абзацам,
+            // иначе шаблон не может совпасть с отдельной фразой внутри блока.
+            string paragraphsRu;
+            if (TryTranslateParagraphs(text, out paragraphsRu)) return paragraphsRu;
+
 
             string cached;
 
@@ -17588,7 +17593,46 @@ namespace RussianLocalization
             string horizon = "На горизонте джунгли Куда душат хромовые шпили и ржавые арки, вдавливая их в землю. " +
                              "А ещё дальше легендарное Веретено поднимается над этой сумятицей и пронзает небо, исчерченное лентами облаков.";
 
-            result = "&y" + intro + "\n\n" + horizon;
+            result = intro + "\n\n" + horizon;
+            return true;
+        }
+
+        /// <summary>
+        /// Переводит многоабзацный текст по абзацам. Нужно для гравировок и
+        /// описаний, где одна фраза — отдельный шаблон внутри общего блока.
+        /// </summary>
+        private static bool TryTranslateParagraphs(string text, out string result)
+        {
+            result = null;
+            if (string.IsNullOrEmpty(text) || text.IndexOf("\n\n", StringComparison.Ordinal) < 0) return false;
+            // Не трогаем страницы, у которых есть точный ключ целиком (книги Books.xml).
+            if (staticDictionary.ContainsKey(text)) return false;
+            string trimmed = text.Trim();
+            if (trimmed != text && staticDictionary.ContainsKey(trimmed)) return false;
+
+            string[] parts = text.Split(new[] { "\n\n" }, StringSplitOptions.None);
+            if (parts.Length < 2) return false;
+
+            var sb = new StringBuilder(text.Length + 64);
+            bool changed = false;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                string tr = Translate(part);
+                if (!string.IsNullOrEmpty(tr) && tr != part)
+                {
+                    sb.Append(tr);
+                    changed = true;
+                }
+                else
+                {
+                    sb.Append(part);
+                }
+                if (i < parts.Length - 1) sb.Append("\n\n");
+            }
+
+            if (!changed) return false;
+            result = sb.ToString();
             return true;
         }
 
