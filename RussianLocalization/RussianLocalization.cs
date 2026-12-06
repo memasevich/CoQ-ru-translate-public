@@ -108,6 +108,9 @@ namespace RussianLocalization
         // вместо {{C|...}} из XML (и наоборот), поэтому точный ключ не совпадает.
         public static ConcurrentDictionary<string, string> markuplessKeyDictionary = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        // Кэш переводов шаблонов имён (Naming.xml): "Banana Grove *Name*" -> "Банановая роща *Name*".
+        public static ConcurrentDictionary<string, string> nameTemplateCache = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+
 
 
         public static Dictionary<string, Dictionary<string, string>> factionCases = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
@@ -2650,6 +2653,8 @@ namespace RussianLocalization
                     // на строки, иначе перенос считается по английской ширине (см. PatchBookUI).
 
                     try { PatchBookUI(); } catch (Exception exB) { LogError("[RussianLocalization] PatchBookUI dispatch error: " + exB.ToString()); }
+
+                    try { PatchNamingTemplates(); } catch (Exception exN) { LogError("[RussianLocalization] PatchNamingTemplates dispatch error: " + exN.ToString()); }
 
 
 
@@ -17438,6 +17443,99 @@ namespace RussianLocalization
                 if (i < parts.Length - 1) sb.Append(' ');
             }
             return changed ? sb.ToString() : text;
+        }
+
+        /// <summary>
+        /// Патч генератора имён: шаблон из Naming.xml ("Banana Grove *Name*")
+        /// подменяется русским до подстановки имени. Работает на stable, без XML-оверрайдов.
+        /// </summary>
+        private static void PatchNamingTemplates()
+        {
+            try
+            {
+                Type ext = null;
+                Type templateType = null;
+                foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    try { if (ext == null) ext = asm.GetType("XRL.Names.NameElementExtensions"); } catch { }
+                    try { if (templateType == null) templateType = asm.GetType("XRL.Names.NameTemplate"); } catch { }
+                    if (ext != null && templateType != null) break;
+                }
+                if (ext == null || templateType == null)
+                {
+                    LogError("[RussianLocalization] Naming types not found — name templates left in English.");
+                    return;
+                }
+
+                System.Reflection.MethodInfo def = null;
+                foreach (var m in ext.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+                {
+                    if (m.Name == "GetRandomNameElement" && m.IsGenericMethodDefinition) { def = m; break; }
+                }
+                if (def == null)
+                {
+                    LogError("[RussianLocalization] GetRandomNameElement not found — name templates left in English.");
+                    return;
+                }
+
+                var constructed = def.MakeGenericMethod(templateType);
+                var post = typeof(TranslationEngine).GetMethod("NameTemplate_Postfix",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                var harmony = new Harmony("com.russianlocalization.naming");
+                harmony.Patch(constructed, postfix: new HarmonyMethod(post));
+
+                string sampleRu;
+                if (TryTranslateNameTemplate("Banana Grove *Name*", out sampleRu))
+                    LogInfo("[RussianLocalization] Name template sample: Banana Grove *Name* -> " + sampleRu);
+                LogInfo("[RussianLocalization] Patched name template generator");
+            }
+            catch (Exception ex)
+            {
+                LogError("[RussianLocalization] PatchNamingTemplates error: " + ex.Message);
+            }
+        }
+
+        private static bool TryTranslateNameTemplate(string key, out string ru)
+        {
+            ru = null;
+            if (string.IsNullOrEmpty(key)) return false;
+            if (nameTemplateCache.TryGetValue(key, out ru) && !string.IsNullOrEmpty(ru)) return true;
+
+            string hit;
+            if (staticDictionary.TryGetValue(key, out hit) && !string.IsNullOrEmpty(hit) && ContainsCyrillic(hit))
+            {
+                nameTemplateCache[key] = hit;
+                ru = hit;
+                return true;
+            }
+            string lower = key.ToLowerInvariant();
+            if (lower != key && staticDictionary.TryGetValue(lower, out hit) && !string.IsNullOrEmpty(hit) && ContainsCyrillic(hit))
+            {
+                nameTemplateCache[key] = hit;
+                ru = hit;
+                return true;
+            }
+            return false;
+        }
+
+        private static int nameTemplateHitLog;
+
+        public static void NameTemplate_Postfix(ref string __result)
+        {
+            try
+            {
+                if (!Initialized || !IsEnabled || string.IsNullOrEmpty(__result)) return;
+                if (ContainsCyrillic(__result)) return;
+
+                string ru;
+                if (TryTranslateNameTemplate(__result, out ru))
+                {
+                    if (System.Threading.Interlocked.Increment(ref nameTemplateHitLog) <= 10)
+                        LogInfo("[RussianLocalization] Name template hit: " + __result + " -> " + ru);
+                    __result = ru;
+                }
+            }
+            catch { }
         }
 
         public static void BookPage_Constructor_Prefix(ref string Title, ref string Data)
