@@ -6158,5 +6158,16 @@
   "^{{y|He gulps and shivers tufts off his rime-tarped nostrils\\.$": "{{y|Он сглатывает и, вздрагивая, стряхивает клочья с покрытых инеем ноздрей.",
   "^{{y|She gulps and shivers tufts off her rime-tarped nostrils\\.$": "{{y|Она сглатывает и, вздрагивая, стряхивает клочья с покрытых инеем ноздрей.",
   "^{{y|It gulps and shivers tufts off its rime-tarped nostrils\\.$": "{{y|Оно сглатывает и, вздрагивая, стряхивает клочья с покрытых инеем ноздрей.",
-  "^{{y|They gulp and shiver tufts off their rime-tarped nostrils\\.$": "{{y|Они сглатывают и, вздрагивая, стряхивают клочья с покрытых инеем ноздрей."
+  "^{{y|They gulp and shiver tufts off their rime-tarped nostrils\\.$": "{{y|Они сглатывают и, вздрагивая, стряхивают клочья с покрытых инеем ноздрей.",
+  "^(?:The )?(?<obj>.+?) is not owned by you, and examining it risks damaging it\\. Are you sure you want to do so\\?$": "{obj} не принадлежит вам, и при осмотре можно повредить. Вы уверены, что хотите это сделать?",
+  "^\\{\\{y\\|(?:The )?(?<obj>.+?) is not owned by you, and examining it risks damaging it\\. Are you sure you want to do so\\?\\}\\}$": "{{y|{obj} не принадлежит вам, и при осмотре можно повредить. Вы уверены, что хотите это сделать?}}",
+  "^(?:The )?(?<obj>.+?) is not owned by you, and using it will consume it\\. Are you sure you want to do so\\?$": "{obj} не принадлежит вам, и использование израсходует его. Вы уверены, что хотите это сделать?",
+  "^Whenever you take damage from a plant, you heal (?<n>[\\d\\-]+) HP\\.?$": "Каждый раз, когда вы получаете урон от растения, вы восстанавливаете {n} ОЗ.",
+  "^Whenever you get itchy skin, you can't acquire new diseases for (?<h>[\\d\\-]+) hours?\\.?$": "Когда у вас чешется кожа, вы не можете подхватить новые болезни в течение {h} ч.",
+  "^Whenever you identify an artifact, you gain \\+?(?<av>[\\d\\-]+) AV for (?<t>[\\d\\-]+) turns\\.?$": "Когда вы опознаёте артефакт, вы получаете +{av} AV на {t} ходов.",
+  "^(?<pre>(?:&[A-Za-z])*)Can use (?<mutations>.+?) at (?:level|rank) (?<lvl>[\\d\\-]+)\\. If (?:you|he|she|it|they) already have (?<m2>.+?), it's enhanced by (?<b>[\\d\\-]+) (?:levels?|ranks?)\\.$": "{pre}Можно использовать {mutations} на уровне {lvl}. Если она у вас уже есть, эффект усиливается на {b} уровня.",
+  "^(?<pre>(?:&[A-Za-z])*)Can use (?<mutations>.+?) at (?:level|rank) (?<lvl>[\\d\\-]+)\\.$": "{pre}Можно использовать {mutations} на уровне {lvl}.",
+  "^(?<pre>(?:&[A-Za-z])*)Whenever you take damage from a plant, you heal (?<n>[\\d\\-]+) HP\\.?$": "{pre}Каждый раз, когда вы получаете урон от растения, вы восстанавливаете {n} ОЗ.",
+  "^(?<pre>(?:&[A-Za-z])*)Whenever you get itchy skin, you can't acquire new diseases for (?<h>[\\d\\-]+) hours?\\.?$": "{pre}Когда у вас чешется кожа, вы не можете подхватить новые болезни в течение {h} ч.",
+  "^(?<pre>(?:&[A-Za-z])*)Whenever you identify an artifact, you gain \\+?(?<av>[\\d\\-]+) AV for (?<t>[\\d\\-]+) turns\\.?$": "{pre}Когда вы опознаёте артефакт, вы получаете +{av} AV на {t} ходов."
 }
