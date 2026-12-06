@@ -4990,6 +4990,12 @@ namespace RussianLocalization
             EnsureInitialized();
 
 
+            // Вступление новой игры собирается из Text.txt с подстановкой даты/деревни
+            // до перевода, поэтому обычные ключи с $day/$month не совпадают.
+            string openingRu;
+            if (TryTranslateOpeningStory(text, out openingRu)) return openingRu;
+
+
             string cached;
 
             if (translationCache.TryGetValue(text, out cached))
@@ -17536,6 +17542,54 @@ namespace RussianLocalization
                 }
             }
             catch { }
+        }
+
+        /// <summary>
+        /// Вступление новой игры: игра подставляет $day/$month/$village в английский
+        /// шаблон Text.txt до перевода, поэтому переводим готовую строку целиком,
+        /// не давая TranslateMarkup разрезать её по {{g|...}}.
+        /// </summary>
+        private static bool TryTranslateOpeningStory(string text, out string result)
+        {
+            result = null;
+            if (string.IsNullOrEmpty(text)) return false;
+
+            bool joppa = text.IndexOf("oasis-hamlet of", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool alt = text.IndexOf("you arrive at the village of", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!joppa && !alt) return false;
+
+            var m = System.Text.RegularExpressions.Regex.Match(text,
+                @"On the (?<day>\d+)(?:st|nd|rd|th) of (?<month>.+?), you arrive at the (?:village of|oasis-hamlet of) (?<village>.+?)\.",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+            if (!m.Success) return false;
+
+            string day = m.Groups["day"].Value;
+            string month = m.Groups["month"].Value.Trim();
+            string village = m.Groups["village"].Value;
+            village = System.Text.RegularExpressions.Regex.Replace(village, @"\{\{[^{}|]*\|", "");
+            village = village.Replace("}}", "");
+            village = System.Text.RegularExpressions.Regex.Replace(village, @"&[A-Za-z]", "").Trim();
+
+            string ruMonth = TranslateText(month);
+            if (string.IsNullOrEmpty(ruMonth) || !ContainsCyrillic(ruMonth)) ruMonth = month;
+
+            string intro;
+            if (joppa)
+            {
+                intro = "В день " + day + "-го месяца " + ruMonth +
+                        " вы прибываете в оазис-деревушку Джоппа на дальнем краю Могхра'йи, Великой Соляной Пустыни.\n\n" +
+                        "Вокруг вас фермеры-влаговоды ухаживают за рощами изумрудной водной лозы. Тут есть хижины, сложенные из каменной соли и рассольника.";
+            }
+            else
+            {
+                intro = "В день " + day + "-го месяца " + ruMonth + " вы прибываете в деревню " + village + ".";
+            }
+
+            string horizon = "На горизонте джунгли Куда душат хромовые шпили и ржавые арки, вдавливая их в землю. " +
+                             "А ещё дальше легендарное Веретено поднимается над этой сумятицей и пронзает небо, исчерченное лентами облаков.";
+
+            result = "&y" + intro + "\n\n" + horizon;
+            return true;
         }
 
         public static void BookPage_Constructor_Prefix(ref string Title, ref string Data)

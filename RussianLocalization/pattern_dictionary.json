@@ -4019,7 +4019,7 @@
   "^rounds Cooldown: (?<n1>\\d+) rounds$": "раундов Перезарядка: {n1} раундов",
   "^for (?<n1>\\d+) damage with your$": "на {n1} урона вашим",
   "^Joppa, (?<n1>\\d+):(?<n2>\\d+):(?<n3>\\d+)$": "Джоппа, {n1}:{n2}:{n3}",
-  "^(?<arrow>[▶▲▼]?)\\s*T:\\s*(?<temp>-?\\d+)[ø°]?$": "{arrow}T:{temp}ø",
+  "^(?<arrow>[▶▲▼]?)\\s*T:\\s*(?<temp>-?\\d+)[ø°]?$": "{arrow}Т: {temp}°",
   "^-(?<n1>\\d+) DV\\.$": "-{n1} УК.",
   "^▶-(?<n1>\\d+) DV\\.$": "▶-{n1} УК.",
   "^Gigantic, old stone was stacked, knapped, and carved in long arcs to the style of the day in the time of =sultan:(?<n1>\\d+)=\\. Since then, the project has accrued collaborators, and their signatures are writ everywhere: here, the lacuna of a vandal's edit; there, the soft strokes of time's brush\\.$": "Гигантский древний камень был сложен, обтесан и высечен длинными дугами в стиле эпохи =sultan:{n1}=. С тех пор проект оброс соавторами, и их подписи видны повсюду: здесь — пробел от вандальской правки; там — мягкие мазки кисти времени.",
@@ -6169,5 +6169,7 @@
   "^(?<pre>(?:&[A-Za-z])*)Can use (?<mutations>.+?) at (?:level|rank) (?<lvl>[\\d\\-]+)\\.$": "{pre}Можно использовать {mutations} на уровне {lvl}.",
   "^(?<pre>(?:&[A-Za-z])*)Whenever you take damage from a plant, you heal (?<n>[\\d\\-]+) HP\\.?$": "{pre}Каждый раз, когда вы получаете урон от растения, вы восстанавливаете {n} ОЗ.",
   "^(?<pre>(?:&[A-Za-z])*)Whenever you get itchy skin, you can't acquire new diseases for (?<h>[\\d\\-]+) hours?\\.?$": "{pre}Когда у вас чешется кожа, вы не можете подхватить новые болезни в течение {h} ч.",
-  "^(?<pre>(?:&[A-Za-z])*)Whenever you identify an artifact, you gain \\+?(?<av>[\\d\\-]+) AV for (?<t>[\\d\\-]+) turns\\.?$": "{pre}Когда вы опознаёте артефакт, вы получаете +{av} AV на {t} ходов."
+  "^(?<pre>(?:&[A-Za-z])*)Whenever you identify an artifact, you gain \\+?(?<av>[\\d\\-]+) AV for (?<t>[\\d\\-]+) turns\\.?$": "{pre}Когда вы опознаёте артефакт, вы получаете +{av} AV на {t} ходов.",
+  "^On the (?<day>\\d+)(?:st|nd|rd|th) of (?<mutations>.+?), you arrive at the village of (?<village>.+?)\\.\\s+On the horizon, Qud's jungles strangle chrome steeples and rusted archways to the earth\\. Further and beyond, the fabled Spindle rises above the fray and pierces the cloud-ribboned sky\\.$": "В день {day}-го месяца {mutations} вы прибываете в деревню {village}.\n\nНа горизонте джунгли Куда душат хромовые шпили и ржавые арки, вдавливая их в землю. А ещё дальше легендарное Веретено поднимается над этой сумятицей и пронзает небо, исчерченное лентами облаков.",
+  "^On the (?<day>\\d+)(?:st|nd|rd|th) of (?<mutations>.+?), you arrive at the oasis-hamlet of (?<village>Joppa), along the far rim of Moghra'yi, the Great Salt Desert\\.\\s+All around you, moisture farmers tend to groves of viridian watervine\\. There are huts wrought from rock salt and brinestalk\\.\\s+On the horizon, Qud's jungles strangle chrome steeples and rusted archways to the earth\\. Further and beyond, the fabled Spindle rises above the fray and pierces the cloud-ribboned sky\\.$": "В день {day}-го месяца {mutations} вы прибываете в оазис-деревушку Джоппа на дальнем краю Могхра'йи, Великой Соляной Пустыни.\n\nВокруг вас фермеры-влаговоды ухаживают за рощами изумрудной водной лозы. Тут есть хижины, сложенные из каменной соли и рассольника.\n\nНа горизонте джунгли Куда душат хромовые шпили и ржавые арки, вдавливая их в землю. А ещё дальше легендарное Веретено поднимается над этой сумятицей и пронзает небо, исчерченное лентами облаков."
 }
