@@ -17601,10 +17601,20 @@ namespace RussianLocalization
         /// Переводит многоабзацный текст по абзацам. Нужно для гравировок и
         /// описаний, где одна фраза — отдельный шаблон внутри общего блока.
         /// </summary>
+        private static int paragraphTranslationDepth;
+
         private static bool TryTranslateParagraphs(string text, out string result)
         {
             result = null;
-            if (string.IsNullOrEmpty(text) || text.IndexOf("\n\n", StringComparison.Ordinal) < 0) return false;
+            if (paragraphTranslationDepth > 0) return false;
+            if (string.IsNullOrEmpty(text) || text.Length > 6000) return false;
+            if (text.IndexOf("\n\n", StringComparison.Ordinal) < 0) return false;
+
+            bool relevant = text.IndexOf("shrine depicts", StringComparison.OrdinalIgnoreCase) >= 0
+                         || text.IndexOf("Deep in the wilds", StringComparison.OrdinalIgnoreCase) >= 0
+                         || text.IndexOf("engraved with a scene", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!relevant) return false;
+
             // Не трогаем страницы, у которых есть точный ключ целиком (книги Books.xml).
             if (staticDictionary.ContainsKey(text)) return false;
             string trimmed = text.Trim();
@@ -17613,27 +17623,35 @@ namespace RussianLocalization
             string[] parts = text.Split(new[] { "\n\n" }, StringSplitOptions.None);
             if (parts.Length < 2) return false;
 
-            var sb = new StringBuilder(text.Length + 64);
-            bool changed = false;
-            for (int i = 0; i < parts.Length; i++)
+            paragraphTranslationDepth++;
+            try
             {
-                string part = parts[i];
-                string tr = Translate(part);
-                if (!string.IsNullOrEmpty(tr) && tr != part)
+                var sb = new StringBuilder(text.Length + 64);
+                bool changed = false;
+                for (int i = 0; i < parts.Length; i++)
                 {
-                    sb.Append(tr);
-                    changed = true;
+                    string part = parts[i];
+                    string tr = Translate(part);
+                    if (!string.IsNullOrEmpty(tr) && tr != part)
+                    {
+                        sb.Append(tr);
+                        changed = true;
+                    }
+                    else
+                    {
+                        sb.Append(part);
+                    }
+                    if (i < parts.Length - 1) sb.Append("\n\n");
                 }
-                else
-                {
-                    sb.Append(part);
-                }
-                if (i < parts.Length - 1) sb.Append("\n\n");
-            }
 
-            if (!changed) return false;
-            result = sb.ToString();
-            return true;
+                if (!changed) return false;
+                result = sb.ToString();
+                return true;
+            }
+            finally
+            {
+                paragraphTranslationDepth--;
+            }
         }
 
         public static void BookPage_Constructor_Prefix(ref string Title, ref string Data)
