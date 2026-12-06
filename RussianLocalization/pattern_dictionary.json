@@ -6178,5 +6178,7 @@
   "^The foulness of (?<s>.+?) was revealed to the people of (?<v>.+?) through (?<w>.+?), legendary croc\\.$": "Мерзость {s} открылась народу {v} через {w}, легендарного крокодила.",
   "^Woe to (?<w>.+?), legendary croc, who supports attacking grains of the earth!$": "Горе {w}, легендарному крокодилу, который поддерживает нападение на зёрна земли!",
   "^(?<name>.+?), (?:legendary|легендарный) (?<mutations>.+?) basks in the sunlight and absorbs the nourishing rays\\.$": "{name}, легендарный {mutations} греется на солнце и впитывает живительные лучи.",
-  "^On the auspicious (?<day>\\d+)(?:st|nd|rd|th) of (?<mutations>.+?), (?<name>.+?) arrived in (?<v>.+?) and began (?<poss>.+?) prodigious odyssey through Qud\\.$": "В благоприятный {day}-й день месяца {mutations} {name} прибыл(а) в {v} и начал(а) своё великое странствие по Куду."
+  "^On the auspicious (?<day>\\d+)(?:st|nd|rd|th) of (?<mutations>.+?), (?<name>.+?) arrived in (?<v>.+?) and began (?<poss>.+?) prodigious odyssey through Qud\\.$": "В благоприятный {day}-й день месяца {mutations} {name} прибыл(а) в {v} и начал(а) своё великое странствие по Куду.",
+  "^Release (?<mutations>.+?) \\[off\\] <(?<key>.+?)>$": "Выпустить {mutations} [выкл] <{key}>",
+  "^Release (?<mutations>.+?) \\[on\\] <(?<key>.+?)>$": "Выпустить {mutations} [вкл] <{key}>"
 }
