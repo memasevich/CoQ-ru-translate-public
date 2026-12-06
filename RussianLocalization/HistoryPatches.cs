@@ -14,7 +14,9 @@ namespace RussianLocalization
             if (query.Contains("@") || query.IndexOf("spice", StringComparison.OrdinalIgnoreCase) >= 0) return;
 
             string inner = query;
-            bool hasBrackets = inner.Length > 0 && inner[0] == '<';
+            // Скобки снимаем только когда закрывающая реально есть: для "<" или "<abc"
+            // прежний Substring(1, Length - 2) давал ArgumentOutOfRangeException / тихую порчу.
+            bool hasBrackets = inner.Length >= 2 && inner[0] == '<' && inner[inner.Length - 1] == '>';
             if (hasBrackets)
             {
                 inner = inner.Substring(1, inner.Length - 2);

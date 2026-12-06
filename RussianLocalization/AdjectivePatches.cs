@@ -23,8 +23,9 @@ namespace RussianLocalization
                 
                 string strippedBase = ConsoleLib.Console.ColorUtility.StripFormatting(translatedBase);
 
-                // Узнаем род существительного (Masc, Fem, Neut)
+                // Узнаем род и число существительного (Masc, Fem, Neut / Singular, Plural)
                 MorphGender baseGender = MorphologyService.DetectGenderForWord(strippedBase);
+                MorphNumber baseNumber = MorphologyService.DetectNumberForWord(strippedBase);
 
                 // Сохраняем текущие элементы, так как нельзя менять словарь во время итерации
                 Dictionary<string, int> currentEntries = new Dictionary<string, int>();
@@ -51,8 +52,8 @@ namespace RussianLocalization
                     {
                         string stripped = ConsoleLib.Console.ColorUtility.StripFormatting(translatedKey);
                         
-                        // Склоняем прилагательное по роду базы
-                        string declined = MorphologyService.ForceDeclineAdjective(stripped, baseGender, MorphCase.Nom, MorphNumber.Singular);
+                        // Склоняем прилагательное по роду и числу базы
+                        string declined = MorphologyService.ForceDeclineAdjective(stripped, baseGender, MorphCase.Nom, baseNumber);
                         
                         // Если склонение изменило слово, заменяем его в оригинальной строке (чтобы сохранить цвета {{y|...}})
                         if (stripped != declined && !string.IsNullOrEmpty(stripped))

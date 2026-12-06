@@ -1833,6 +1833,45 @@ namespace RussianLocalization
             return DetectGenderByEnding(word);
         }
 
+        // Определение числа существительного (Singular / Plural) для согласования прилагательных
+        public static MorphNumber DetectNumberForWord(string word)
+        {
+            if (string.IsNullOrEmpty(word)) return MorphNumber.Singular;
+            string[] parts = word.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            string head = parts.Length > 0 ? parts[parts.Length - 1] : word.Trim();
+
+            bool aliasPlural;
+            FormsEntry fe = ResolveForms(head, out aliasPlural);
+            if (fe != null)
+            {
+                if (aliasPlural) return MorphNumber.Plural;
+                if (fe.Kind == FormsKind.Noun)
+                {
+                    string sgNom = GetForm(fe.Sg, 0);
+                    string plNom = GetForm(fe.Pl, 0);
+                    if (!string.IsNullOrEmpty(plNom) &&
+                        string.Equals(head, plNom, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(head, sgNom, StringComparison.OrdinalIgnoreCase))
+                        return MorphNumber.Plural;
+                    if (string.IsNullOrEmpty(sgNom) && !string.IsNullOrEmpty(plNom))
+                        return MorphNumber.Plural;
+                }
+                return MorphNumber.Singular;
+            }
+
+            if (nounDictionary != null && nounDictionary.TryGetValue(head, out NounForms forms))
+            {
+                string sgNom = forms.Get(MorphCase.Nom, MorphNumber.Singular);
+                string plNom = forms.Get(MorphCase.Nom, MorphNumber.Plural);
+                if (!string.IsNullOrEmpty(plNom) &&
+                    string.Equals(head, plNom, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(head, sgNom, StringComparison.OrdinalIgnoreCase))
+                    return MorphNumber.Plural;
+            }
+
+            return MorphNumber.Singular;
+        }
+
         // Определение одушевлённости: сначала сгенерированный словарь форм,
         // затем словарь основ. Вне словарей — неодушевлённое (консервативно).
         private static bool DetectAnimacyForWord(string word)
