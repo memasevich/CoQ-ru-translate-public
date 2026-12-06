@@ -6183,5 +6183,18 @@
   "^Release (?<mutations>.+?) \\[on\\] <(?<key>.+?)>$": "Выпустить {mutations} [вкл] <{key}>",
   "^- This mutation's rank is decreased by (?<n>\\d+) due to your low (?<mutations>.+?)\\.$": "- Ранг этой мутации снижен на {n} из-за низкого {mutations}.",
   "^\\+ Mutation ranks cannot be reduced below (?<n>\\d+)\\.$": "+ Ранг мутации не может быть ниже {n}.",
-  "^\\+ (?<what>.+?) ranks cannot be reduced below (?<n>\\d+)\\.$": "+ Ранг {what} не может быть ниже {n}."
+  "^\\+ (?<what>.+?) ranks cannot be reduced below (?<n>\\d+)\\.$": "+ Ранг {what} не может быть ниже {n}.",
+  "^\\* You do not possess this (?<mutations>.+?) inherently, and so you cannot advance its rank\\.$": "* Вы не обладаете этой {{case:{mutations:raw}|ins|auto|sg}} изначально и не можете повысить её ранг.",
+  "^\\* This (?<mutations>.+?) base rank is (?<n>\\d+)\\.$": "* Базовый ранг этой {{case:{mutations:raw}|gen|auto|sg}} — {n}.",
+  "^- This (?<mutations>.+?) rank is capped at (?<n>\\d+) due to your level\\.$": "- Ранг этой {{case:{mutations:raw}|gen|auto|sg}} ограничен {n} из-за вашего уровня.",
+  "^\\+ This (?<mutations>.+?) rank is increased by (?<n>\\d+) due to your high (?<features>.+?)\\.$": "+ Ранг этой {{case:{mutations:raw}|gen|auto|sg}} повышен на {n} из-за высокого {features}.",
+  "^- This (?<mutations>.+?) rank is decreased by (?<n>\\d+) due to your low (?<features>.+?)\\.$": "- Ранг этой {{case:{mutations:raw}|gen|auto|sg}} снижен на {n} из-за низкого {features}.",
+  "^\\+ This (?<mutations>.+?) rank is increased by (?<n>\\d+) due to your high adrenaline\\.$": "+ Ранг этой {{case:{mutations:raw}|gen|auto|sg}} повышен на {n} из-за высокого адреналина.",
+  "^\\+ This (?<mutations>.+?) rank is increased by (?<n>\\d+) due to being rapidly advanced (?<k>\\d+) times?\\.$": "+ Ранг этой {{case:{mutations:raw}|gen|auto|sg}} повышен на {n} из-за ускоренного развития ({k} раз).",
+  "^\\+ This (?<mutations>.+?) rank is increased by (?<n>\\d+) due to a metabolizing effect\\.$": "+ Ранг этой {{case:{mutations:raw}|gen|auto|sg}} повышен на {n} из-за эффекта метаболизма.",
+  "^\\+ This (?<mutations>.+?) rank is increased by (?<n>\\d+) due to a tonic effect\\.$": "+ Ранг этой {{case:{mutations:raw}|gen|auto|sg}} повышен на {n} из-за эффекта тоника.",
+  "^\\+ All your (?<mutations>.+?)' ranks are increased by (?<n>\\d+)\\.$": "+ Ранги всех ваших {{case:{mutations:raw}|gen|auto|pl}} повышены на {n}.",
+  "^- All your (?<mutations>.+?)' ranks are decreased by (?<n>\\d+)\\.$": "- Ранги всех ваших {{case:{mutations:raw}|gen|auto|pl}} снижены на {n}.",
+  "^Cooldown cannot be reduced below (?<n>\\d+) rounds?\\.$": "Время восстановления не может быть ниже {n} раундов.",
+  "^Cooldown: (?<n>\\d+) rounds$": "Время восстановления: {n} раундов."
 }
