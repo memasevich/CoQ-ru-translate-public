@@ -104,6 +104,10 @@ namespace RussianLocalization
 
         public static ConcurrentDictionary<string, string> normalizedKeyDictionary = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        // 2026-12-06: индекс ключей без разметки. Игра часто отдаёт книгу с &C-кодами
+        // вместо {{C|...}} из XML (и наоборот), поэтому точный ключ не совпадает.
+        public static ConcurrentDictionary<string, string> markuplessKeyDictionary = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
 
 
         public static Dictionary<string, Dictionary<string, string>> factionCases = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
@@ -1813,6 +1817,20 @@ namespace RussianLocalization
 
 
 
+                                    // Индекс без разметки/цветовых кодов: игра иногда отдаёт
+                                    // страницу с &C вместо {{C|...}}, из-за чего точный ключ не совпадает.
+                                    if (normKey.IndexOf("{{", StringComparison.Ordinal) >= 0 || normKey.IndexOf('&') >= 0)
+                                    {
+                                        string mp = MarkuplessNormalize(normKey);
+                                        if (!string.IsNullOrEmpty(mp))
+                                        {
+                                            if (!markuplessKeyDictionary.TryGetValue(mp, out string existingMp) || existingMp.Length < normKey.Length)
+                                            {
+                                                markuplessKeyDictionary[mp] = normKey;
+                                            }
+                                        }
+                                    }
+
                                     string sn = SuperNormalize(normKey);
 
 
@@ -1848,6 +1866,8 @@ namespace RussianLocalization
                                                  normalizedKeyDictionary[sn] = normKey;
 
                                              }
+
+                                             // (индекс без разметки строится ниже, для всех ключей)
 
                                          }
 
@@ -2420,6 +2440,8 @@ namespace RussianLocalization
                     }
 
 
+
+                    LogInfo("[RussianLocalization] Markupless key index: " + markuplessKeyDictionary.Count);
 
                     LogInfo("[RussianLocalization] Initialized successfully. Loaded " + staticDictionary.Count + " phrases, " + wordDictionary.Count + " words, " + patternDictionary.Count + " patterns, and " + factionCases.Count + " faction case entries.");
 
@@ -17336,6 +17358,88 @@ namespace RussianLocalization
             return (!string.IsNullOrEmpty(whole) && whole != title) ? whole : candidate;
         }
 
+        /// <summary>
+        /// Нормализация без разметки и цветовых кодов: {{C|текст}} и &Cтекст&y
+        /// приводятся к одному виду. Нужна для страниц, которые игра отдаёт
+        /// в «классическом» формате, а словарь хранит в разметке (или наоборот).
+        /// </summary>
+        private static string MarkuplessNormalize(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            // Те же битые ссылки на символы, что и в TranslateCore: G&#148;del / Micha&#143;.
+            if (text.IndexOf('\u0094') >= 0 || text.IndexOf('\u008F') >= 0)
+            {
+                text = text.Replace('\u0094', 'ö').Replace('\u008F', 'ł');
+            }
+            var sb = new StringBuilder(text.Length);
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == '{' && i + 1 < text.Length && text[i + 1] == '{')
+                {
+                    int bar = text.IndexOf('|', i + 2);
+                    if (bar >= 0) { i = bar; continue; }
+                }
+                if (c == '}' && i + 1 < text.Length && text[i + 1] == '}') { i++; continue; }
+                if (c == '&' && i + 1 < text.Length && char.IsLetter(text[i + 1])) { i++; continue; }
+                sb.Append(c);
+            }
+            return SuperNormalize(sb.ToString());
+        }
+
+        private static bool TryTranslateMarkupless(string text, out string result)
+        {
+            result = null;
+            if (string.IsNullOrEmpty(text)) return false;
+            string mp = MarkuplessNormalize(text);
+            string key;
+            if (!string.IsNullOrEmpty(mp) && markuplessKeyDictionary.TryGetValue(mp, out key))
+            {
+                if (staticDictionary.TryGetValue(key, out result) && !string.IsNullOrEmpty(result) && ContainsCyrillic(result))
+                {
+                    return true;
+                }
+            }
+            result = null;
+            return false;
+        }
+
+        private static bool LooksLikeEffectPage(string text)
+        {
+            return text.IndexOf("Can use ", StringComparison.Ordinal) >= 0
+                || text.IndexOf("Whenever ", StringComparison.Ordinal) >= 0
+                || text.IndexOf("You gain ", StringComparison.Ordinal) >= 0
+                || text.IndexOf("You heal ", StringComparison.Ordinal) >= 0
+                || text.IndexOf("reputation with", StringComparison.Ordinal) >= 0;
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex EffectSentenceSplit =
+            new System.Text.RegularExpressions.Regex(@"\s+(?=(?:&[A-Za-z])*(?:Can use |Whenever |You gain |You heal |You get |You become |You may |While |Each time |Gain |\+\d))");
+
+        /// <summary>
+        /// Страница рецепта приходит одной строкой с несколькими эффектами.
+        /// Шаблоны матчатся только на всю строку, поэтому режем на предложения
+        /// и переводим каждое отдельно, сохраняя порядок.
+        /// </summary>
+        private static string TranslateEffectSentences(string text)
+        {
+            if (string.IsNullOrEmpty(text) || !LooksLikeEffectPage(text)) return text;
+            string[] parts = EffectSentenceSplit.Split(text);
+            if (parts.Length < 2) return text;
+
+            var sb = new StringBuilder(text.Length + 64);
+            bool changed = false;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string seg = parts[i];
+                string tr = Translate(seg);
+                if (!string.IsNullOrEmpty(tr) && tr != seg) { sb.Append(tr); changed = true; }
+                else sb.Append(seg);
+                if (i < parts.Length - 1) sb.Append(' ');
+            }
+            return changed ? sb.ToString() : text;
+        }
+
         public static void BookPage_Constructor_Prefix(ref string Title, ref string Data)
         {
             try
@@ -17354,11 +17458,34 @@ namespace RussianLocalization
                 ScanAlpha(Data, out hasCyr, out hasEng);
                 if (hasCyr && !hasEng) return;
 
-                // 1. Попытка перевести страницу целиком
+                // 1. Точный ключ без разметки: игра может отдать страницу с &C-кодами,
+                //    а словарь хранит её с {{C|...}} — точный поиск такие страницы не находит.
+                string plainPage;
+                if (TryTranslateMarkupless(Data, out plainPage))
+                {
+                    Data = plainPage;
+                    return;
+                }
+
+                // 2. Попытка перевести страницу целиком
                 string whole = Translate(Data);
                 if (!string.IsNullOrEmpty(whole) && whole != Data)
                 {
-                    Data = whole;
+                    bool whCyr, whEng;
+                    ScanAlpha(whole, out whCyr, out whEng);
+                    if (whCyr && !whEng)
+                    {
+                        Data = whole;
+                        return;
+                    }
+                }
+
+                // 3. Страница рецепта: несколько эффектов в одной строке —
+                //    шаблоны матчатся только на всю строку, поэтому режем на предложения.
+                string effects = TranslateEffectSentences(Data);
+                if (effects != Data)
+                {
+                    Data = effects;
                     return;
                 }
 
@@ -17449,16 +17576,44 @@ namespace RussianLocalization
 
                 //    первым (точное совпадение), то есть стоит один поиск в хеше.
 
+                // 1. Точный ключ без разметки: книга может прийти с &C-кодами,
+                //    а словарь хранит её с {{C|...}} — точный поиск не совпадёт.
+                string plainText;
+                if (TryTranslateMarkupless(Text, out plainText))
+                {
+                    Text = plainText;
+                    return;
+                }
+
+                // 2. Целая страница одним ключом.
                 string whole = Translate(Text);
 
                 if (!string.IsNullOrEmpty(whole) && whole != Text)
 
                 {
 
-                    Text = whole;
+                    bool whCyr, whEng;
 
+                    ScanAlpha(whole, out whCyr, out whEng);
+
+                    if (whCyr && !whEng)
+
+                    {
+
+                        Text = whole;
+
+                        return;
+
+                    }
+
+                }
+
+                // 3. Страница рецепта: несколько эффектов в одной строке.
+                string effects = TranslateEffectSentences(Text);
+                if (effects != Text)
+                {
+                    Text = effects;
                     return;
-
                 }
 
 
