@@ -405,31 +405,35 @@ namespace RussianLocalization
                 var pages = book.Pages;
                 if (pages == null || pages.Count == 0) return;
 
-                bool pagesHaveCyrillic = false;
-                for (int i = 0; i < pages.Count && !pagesHaveCyrillic; i++)
+                int cyrCount = 0, latCount = 0;
+                for (int i = 0; i < pages.Count; i++)
                 {
                     var page = pages[i];
                     if (page == null) continue;
-                    if (!string.IsNullOrEmpty(page.Title) && ContainsCyrillicChar(page.Title)) { pagesHaveCyrillic = true; break; }
+                    CountLetters(page.Title, ref cyrCount, ref latCount);
                     if (page.Lines != null)
                     {
                         for (int j = 0; j < page.Lines.Count; j++)
-                        {
-                            if (ContainsCyrillicChar(page.Lines[j])) { pagesHaveCyrillic = true; break; }
-                        }
+                            CountLetters(page.Lines[j], ref cyrCount, ref latCount);
                     }
                 }
+
+                bool pagesHaveCyrillic = cyrCount > 0;
+                // Старые книги могли быть частично переведены пословно: несколько русских
+                // слов есть, а основное тело всё ещё английское. Такие книги надо
+                // перегенерировать, иначе они навсегда остаются «английской простынёй».
+                bool mostlyEnglish = latCount > 0 && cyrCount * 2 < latCount;
 
                 bool titleNeedsRussian = !string.IsNullOrEmpty(book.Title) && !ContainsCyrillicChar(book.Title);
                 bool displayNeedsRussian = book.ParentObject != null &&
                                            !string.IsNullOrEmpty(book.ParentObject.DisplayName) &&
                                            !ContainsCyrillicChar(book.ParentObject.DisplayName);
 
-                if (pagesHaveCyrillic && !titleNeedsRussian && !displayNeedsRussian) return;
+                if (pagesHaveCyrillic && !mostlyEnglish && !titleNeedsRussian && !displayNeedsRussian) return;
 
-                if (!pagesHaveCyrillic)
+                if (!pagesHaveCyrillic || mostlyEnglish)
                 {
-                    // Тело ещё английское — перегенерируем книгу целиком.
+                    // Тело ещё английское (или почти всё английское) — перегенерируем книгу целиком.
                     book.GeneratePages();
                 }
                 else if (titleNeedsRussian)
@@ -455,6 +459,17 @@ namespace RussianLocalization
             catch (Exception ex)
             {
                 TranslationEngine.LogInfo("[RussianLocalization] Book migration failed: " + ex.Message);
+            }
+        }
+
+        private static void CountLetters(string s, ref int cyr, ref int lat)
+        {
+            if (string.IsNullOrEmpty(s)) return;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if ((c >= 'а' && c <= 'я') || (c >= 'А' && c <= 'Я') || c == 'ё' || c == 'Ё') cyr++;
+                else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) lat++;
             }
         }
 
