@@ -19,6 +19,8 @@ RussianLocalization/untranslated.txt
 RussianLocalization/word_replacements.txt
 
 # Build & IDE artifacts
+_tools/steamcmd/
+_tools/publish/workshop_item.vdf
 bin/
 obj/
 .vs/

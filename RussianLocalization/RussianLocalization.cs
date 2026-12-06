@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 
 
@@ -92,6 +92,14 @@ namespace RussianLocalization
 
         public static List<KeyValuePair<System.Text.RegularExpressions.Regex, string>> patternDictionary = new List<KeyValuePair<System.Text.RegularExpressions.Regex, string>>();
 
+        // 2026-12-04: параллельный списку шаблонов массив «обязательных» литералов.
+        // Для шаблона вида "^You pass by ..." строка, где нет подстроки "You pass by",
+        // физически не может совпасть — IndexOf в разы дешевле Regex.Match.
+        // null означает «префильтр неприменим, вызываем Regex как раньше».
+        private static readonly List<string> patternLiteralHints = new List<string>();
+
+        private static bool patternTimeoutLogged;
+
 
 
         public static ConcurrentDictionary<string, string> normalizedKeyDictionary = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -156,14 +164,27 @@ namespace RussianLocalization
 
         /// <summary>
         /// Постоянное логирование всех игровых текстов ([RAW]/[RES] для проверки качества и выявления ошибок перевода).
-        /// Работает на постоянной основе (пишет уникальные пары в Documents\CavesOfQud_RU_Logs\all_gameplay_texts_DD_MM_YYYY.txt).
+        /// Включается автоматически ТОЛЬКО в локальной сборке (не из Steam Workshop).
+        /// В Workshop по умолчанию выключено; включить можно файлом enable_text_logging.txt рядом с модом.
         /// </summary>
-        public const bool EnableAllGameplayTextLogging = true;
+        public static bool EnableAllGameplayTextLogging = false;
         public static bool EnableReviewLogging { get => EnableAllGameplayTextLogging; set { } }
 
-        public static void ToggleReviewLogging() { }
+        public static void ToggleReviewLogging() { EnableAllGameplayTextLogging = !EnableAllGameplayTextLogging; }
 
         public static string CachedModPath = null;
+
+        /// <summary>
+        /// Регистрирует перевод названия книги, сгенерированного во время игры.
+        /// Нужно, чтобы имя предмета в списках (полка, инвентарь) переводилось
+        /// тем же путём, что и остальной текст.
+        /// </summary>
+        public static void RegisterRuntimeTitle(string english, string russian)
+        {
+            if (string.IsNullOrEmpty(english) || string.IsNullOrEmpty(russian)) return;
+            if (string.Equals(english, russian, StringComparison.Ordinal)) return;
+            translationCache[english] = russian;
+        }
 
 
 
@@ -181,7 +202,8 @@ namespace RussianLocalization
 
         // 2026-10-26: Умный легковесный лог ТОЛЬКО непереведённого геймплейного текста
         // (пишется в Documents\CavesOfQud_RU_Logs\untranslated_gameplay.txt без нагрузки на FPS)
-        internal static bool EnableUntranslatedLogging = true;
+        // 2026-12-04: в релизе выключено (каждый новый текст -> запись на диск + рост словаря).
+        internal static bool EnableUntranslatedLogging = false;
 
 
 
@@ -243,7 +265,7 @@ namespace RussianLocalization
 
         // Лимит кэша переводов. Сбрасываем только при превышении, не на каждом вызове.
 
-        private const int TranslationCacheMaxEntries = 200000;
+        private const int TranslationCacheMaxEntries = 120000;
 
         // Сбрасываем кэш не чаще, чем раз в N мс, чтобы не нагружать GC.
 
@@ -262,6 +284,9 @@ namespace RussianLocalization
         /// </summary>
 
         private static int cacheCallCounter;
+
+        private static int memoryLogCounter;
+        private static long lastMemoryLogMs;
 
         private static void MaybeResetTranslationCache()
 
@@ -289,12 +314,47 @@ namespace RussianLocalization
 
             {
 
-                translationCache.Clear();
+                TrimTranslationCache();
 
-                producedOutputs.Clear(); // Guard B: сбрасываем вместе с кэшем, чтобы не росло бесконечно.
+                // Guard B (producedOutputs) НЕ чистим: он защищает уже выданные смешанные результаты
+                // от повторного пословного прогона ("Steam Input" -> "Пар Ввод"). Множество ограничено
+                // уникальными смешанными строками, поэтому неограниченного роста нет.
 
             }
 
+        }
+
+
+
+        /// <summary>
+        /// 2026-12-04: вместо полного translationCache.Clear() (после которого весь UI
+        /// пересчитывался заново и игра «висла») выкидываем только длинные процедурные
+        /// строки — они уникальны и почти не переиспользуются. Если этого мало —
+        /// освобождаем половину записей по хешу. Порядок и содержимое перевода не меняются.
+        /// </summary>
+        private static void TrimTranslationCache()
+        {
+            int before = translationCache.Count;
+            int removed = 0;
+
+            foreach (string key in translationCache.Keys)
+            {
+                if (key == null || key.Length <= 96) continue;
+                string ignored;
+                if (translationCache.TryRemove(key, out ignored)) removed++;
+            }
+
+            if (translationCache.Count >= TranslationCacheMaxEntries)
+            {
+                foreach (string key in translationCache.Keys)
+                {
+                    if (key == null || (key.GetHashCode() & 1) != 0) continue;
+                    string ignored;
+                    if (translationCache.TryRemove(key, out ignored)) removed++;
+                }
+            }
+
+            LogInfo("[RussianLocalization] Translation cache trimmed: " + before + " -> " + translationCache.Count + " (removed " + removed + ").");
         }
 
 
@@ -1526,6 +1586,27 @@ namespace RussianLocalization
 
 
 
+                /// <summary>
+        /// Ленивая инициализация словарей. Гарантирует загрузку словарей при первом обращении к переводу,
+        /// если статический конструктор TranslationEngine отработал до полной инициализации ModManager.Mods.
+        /// </summary>
+        public static void EnsureInitialized()
+        {
+            if (Initialized) return;
+            lock (FileLock)
+            {
+                if (Initialized) return;
+                try
+                {
+                    Initialize();
+                }
+                catch (Exception ex)
+                {
+                    LogError("[RussianLocalization] EnsureInitialized exception: " + ex);
+                }
+            }
+        }
+
         public static void Initialize()
 
         {
@@ -2044,7 +2125,11 @@ namespace RussianLocalization
 
 
 
-                                    var regex = new System.Text.RegularExpressions.Regex(patternKey, System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                    // 2026-12-04: без RegexOptions.Compiled. 7365 скомпилированных
+                                    // выражений = ~78 МБ managed и ~15 с JIT при первом использовании
+                                    // (замерено на .NET 7), на Mono в Unity — ещё хуже. Интерпретируемые
+                                    // regex на этих шаблонах сканируются с той же скоростью.
+                                    var regex = new System.Text.RegularExpressions.Regex(patternKey, System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
 
 
 
@@ -2122,9 +2207,11 @@ namespace RussianLocalization
 
                                                 patternKey,
 
-                                                System.Text.RegularExpressions.RegexOptions.Compiled |
+                                                System.Text.RegularExpressions.RegexOptions.IgnoreCase |
 
-                                                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                                System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+
+                                                TimeSpan.FromMilliseconds(200));
 
                                             tempList.Add(new KeyValuePair<System.Text.RegularExpressions.Regex, string>(
 
@@ -2212,6 +2299,11 @@ namespace RussianLocalization
 
 
 
+
+                            BuildPatternLiteralHints();
+
+
+
                         }
 
                     }
@@ -2294,6 +2386,22 @@ namespace RussianLocalization
 
                     CachedModPath = modPath;
 
+                    LogInfo("[RussianLocalization] Mod path: " + modPath);
+
+                    ApplyTextLoggingPreference(modPath);
+
+                    // 2026-12-04: русская марковская цепь для процедурных книг/надписей.
+                    // Патч ставится сразу, корпус грузится в фоне.
+                    try
+                    {
+                        RussianMarkov.Patch();
+                        RussianMarkov.StartLoad();
+                    }
+                    catch (Exception exMarkov)
+                    {
+                        LogError("[RussianLocalization] Markov init failed: " + exMarkov.Message);
+                    }
+
                     BuildTemplateDictionary();
 
                     
@@ -2302,8 +2410,14 @@ namespace RussianLocalization
 
                     // GameplayLogFileName evaluated dynamically
 
-                    HydrateGameplayLogCache();
-                    HydrateUntranslatedLogCache();
+                    if (EnableAllGameplayTextLogging)
+                    {
+                        HydrateGameplayLogCache();
+                    }
+                    if (EnableUntranslatedLogging)
+                    {
+                        HydrateUntranslatedLogCache();
+                    }
 
 
 
@@ -2625,193 +2739,140 @@ namespace RussianLocalization
 
         private static string GetModPath()
         {
-            if (!string.IsNullOrEmpty(CachedModPath) && Directory.Exists(CachedModPath))
+            if (!string.IsNullOrEmpty(CachedModPath) && Directory.Exists(CachedModPath) && File.Exists(Path.Combine(CachedModPath, "dictionary.json")))
             {
                 return CachedModPath;
             }
+
+            // 1. Поиск через ModManager по сборке этого мода
             try
-
-
-
             {
-
-
-
-                ModInfo callingMod = null;
-
-
-
-                System.Diagnostics.StackFrame stack = null;
-
-
-
-                if (ModManager.TryGetCallingMod(out callingMod, out stack))
-
-
-
+                var selfMod = ModManager.GetMod(typeof(TranslationEngine).Assembly);
+                if (selfMod != null && !string.IsNullOrEmpty(selfMod.Path) && File.Exists(Path.Combine(selfMod.Path, "dictionary.json")))
                 {
-
-
-
-                    if (callingMod != null && !string.IsNullOrEmpty(callingMod.Path))
-
-
-
-                    {
-
-
-
-                        return callingMod.Path;
-
-
-
-                    }
-
-
-
+                    return selfMod.Path;
                 }
-
-
-
             }
-
-
-
             catch {}
 
-
-
-
-
-
-
+            // 2. Поиск через стек вызова ModManager.TryGetCallingMod
             try
-
-
-
             {
-
-
-
-                var runningMods = ModManager.GetRunningMods();
-
-
-
-                if (runningMods != null)
-
-
-
+                ModInfo callingMod = null;
+                System.Diagnostics.StackFrame stack = null;
+                if (ModManager.TryGetCallingMod(out callingMod, out stack))
                 {
-
-
-
-                    foreach (string mod in runningMods)
-
-
-
+                    if (callingMod != null && !string.IsNullOrEmpty(callingMod.Path) && File.Exists(Path.Combine(callingMod.Path, "dictionary.json")))
                     {
+                        return callingMod.Path;
+                    }
+                }
+            }
+            catch {}
 
-
-
-                        if (mod != null && (mod == "RussianLocalization" || mod.Contains("RussianLocalization")))
-
-
-
+            // 3. Поиск по ModManager.ActiveMods и ModManager.Mods (любой зарегистрированный мод с dictionary.json)
+            try
+            {
+                if (ModManager.ActiveMods != null)
+                {
+                    foreach (var mod in ModManager.ActiveMods)
+                    {
+                        if (mod != null && !string.IsNullOrEmpty(mod.Path) && File.Exists(Path.Combine(mod.Path, "dictionary.json")))
                         {
+                            return mod.Path;
+                        }
+                    }
+                }
+                if (ModManager.Mods != null)
+                {
+                    foreach (var mod in ModManager.Mods)
+                    {
+                        if (mod != null && !string.IsNullOrEmpty(mod.Path) && File.Exists(Path.Combine(mod.Path, "dictionary.json")))
+                        {
+                            return mod.Path;
+                        }
+                    }
+                }
+            }
+            catch {}
 
+            // 4. Поиск в стандартных директориях игры (включая локальные папки игры для DRM-free/Linux сборок)
+            try
+            {
+                var searchRoots = new List<string>();
+                try
+                {
+                    string p = UnityEngine.Application.persistentDataPath;
+                    if (!string.IsNullOrEmpty(p)) searchRoots.Add(Path.Combine(p, "Mods"));
+                }
+                catch {}
+                try
+                {
+                    string sp = DataManager.SavePath("Mods");
+                    if (!string.IsNullOrEmpty(sp) && !searchRoots.Contains(sp)) searchRoots.Add(sp);
+                }
+                catch {}
+                try
+                {
+                    string lp = DataManager.LocalPath("Mods");
+                    if (!string.IsNullOrEmpty(lp) && !searchRoots.Contains(lp)) searchRoots.Add(lp);
+                }
+                catch {}
+                try
+                {
+                    string cur = Directory.GetCurrentDirectory();
+                    if (!string.IsNullOrEmpty(cur))
+                    {
+                        string curMods = Path.Combine(cur, "Mods");
+                        if (!searchRoots.Contains(curMods)) searchRoots.Add(curMods);
+                    }
+                }
+                catch {}
 
+                foreach (string root in searchRoots)
+                {
+                    if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
 
-                            var modInfo = ModManager.GetMod(mod);
-
-
-
-                            if (modInfo != null && !string.IsNullOrEmpty(modInfo.Path))
-
-
-
-                            {
-
-
-
-                                return modInfo.Path;
-
-
-
-                            }
-
-
-
+                    foreach (string dir in Directory.GetDirectories(root))
+                    {
+                        if (File.Exists(Path.Combine(dir, "dictionary.json")))
+                        {
+                            return dir;
                         }
 
-
-
+                        // Проверяем 1 уровень вложенности на случай распаковки архива папка-в-папке
+                        try
+                        {
+                            foreach (string sub in Directory.GetDirectories(dir))
+                            {
+                                if (File.Exists(Path.Combine(sub, "dictionary.json")))
+                                {
+                                    return sub;
+                                }
+                            }
+                        }
+                        catch {}
                     }
-
-
-
                 }
-
-
-
             }
-
-
-
             catch {}
 
-
-
-
-
-
-
-            string defaultPath = Path.Combine(
-
-
-
-                UnityEngine.Application.persistentDataPath,
-
-
-
-                Path.Combine("Mods", "RussianLocalization")
-
-
-
-            );
-
-
-
-            if (Directory.Exists(defaultPath))
-
-
-
+            // 5. Фоллбэк на persistentDataPath/Mods/RussianLocalization
+            try
             {
-
-
-
-                return defaultPath;
-
-
-
+                string defaultPath = Path.Combine(
+                    UnityEngine.Application.persistentDataPath,
+                    Path.Combine("Mods", "RussianLocalization")
+                );
+                if (Directory.Exists(defaultPath) && File.Exists(Path.Combine(defaultPath, "dictionary.json")))
+                {
+                    return defaultPath;
+                }
             }
-
-
-
-
-
-
+            catch {}
 
             return null;
-
-
-
         }
-
-
-
-
-
-
 
         public static void ExtractRussianPrefix(string text, out string prefix, out string englishPart)
 
@@ -3071,10 +3132,154 @@ namespace RussianLocalization
             return text;
         }
 
+        /// <summary>
+        /// Возвращает индекс первого символа закрывающей пары "}}" для блока,
+        /// начинающегося с openIndex (например, "{{y|...}}"). Учитывает вложенность.
+        /// </summary>
+        private static bool IsAsciiLetter(char c)
+        {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        }
+
+        /// <summary>
+        /// Снимает застрявшую латинскую букву хоткея в начале действия:
+        /// "r читать" -> "читать", "{{W|r}} читать" -> "читать".
+        /// </summary>
+        private static string StripStrayHotkeyPrefix(string action, char key)
+        {
+            if (string.IsNullOrEmpty(action)) return action;
+
+            // "{{W|r}} читать"
+            if (action.Length >= 8 && action[0] == '{' && action[1] == '{' &&
+                (action[2] == 'W' || action[2] == 'w') && action[3] == '|')
+            {
+                int close = action.IndexOf("}}", 4, StringComparison.Ordinal);
+                if (close > 4)
+                {
+                    string inner = action.Substring(4, close - 4);
+                    if (inner.Length == 1 && IsAsciiLetter(inner[0]))
+                    {
+                        int rest = close + 2;
+                        while (rest < action.Length && action[rest] == ' ') rest++;
+                        if (rest < action.Length && IsCyrillic(action[rest]))
+                        {
+                            return action.Substring(rest);
+                        }
+                    }
+                }
+            }
+
+            // "r читать"
+            if (action.Length >= 3 && IsAsciiLetter(action[0]) && action[1] == ' ' && IsCyrillic(action[2]))
+            {
+                return action.Substring(2);
+            }
+
+            return action;
+        }
+
+        // Страховка на финальной сборке строки: убирает одиночную латинскую букву
+        // перед кириллицей в формах "{{W|r}} читать", "{{y|r читать", "[r] r читать".
+        private static readonly System.Text.RegularExpressions.Regex StrayHotkeyRegex =
+            new System.Text.RegularExpressions.Regex(
+                @"(?:\{\{[Ww]\|[A-Za-z]\}\}|(?<=\{\{[yY]\|)[A-Za-z]|(?<=\]\s)[A-Za-z])\s+(?=[А-Яа-яЁё])" +
+                @"|(?<=\s)[A-Za-z]\s+[-—]\s+(?=[А-Яа-яЁё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static string RemoveStrayHotkeyLetters(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            if (text.IndexOf("{{W|", StringComparison.Ordinal) < 0 &&
+                text.IndexOf("{{w|", StringComparison.Ordinal) < 0 &&
+                text.IndexOf("{{y|", StringComparison.Ordinal) < 0 &&
+                text.IndexOf("] ", StringComparison.Ordinal) < 0)
+            {
+                return text;
+            }
+            return StrayHotkeyRegex.Replace(text, "");
+        }
+
+        private static int FindMarkupBlockEnd(string text, int openIndex)
+        {
+            if (string.IsNullOrEmpty(text) || openIndex < 0 || openIndex >= text.Length) return -1;
+
+            int depth = 0;
+            for (int i = openIndex; i < text.Length - 1; i++)
+            {
+                if (text[i] == '{' && text[i + 1] == '{')
+                {
+                    depth++;
+                    i++;
+                    continue;
+                }
+                if (text[i] == '}' && text[i + 1] == '}')
+                {
+                    depth--;
+                    if (depth == 0) return i;
+                    i++;
+                }
+            }
+            return -1;
+        }
+
         private static string HighlightHotkeyLetterDirect(string text, char key)
         {
             if (string.IsNullOrEmpty(text)) return text;
             if (text.Contains("{{hotkey|")) text = CleanHotkeyWrappers(text);
+
+            // 2026-12-04: меню опций вида "{{c|{{W|[e]}} {{y|экипировать (авто)}}}}".
+            // Раньше функция выходила по проверке text.Contains("{{W|") ниже — а это {{W|}}
+            // принадлежит бейджу клавиши [e], не тексту действия. В итоге русская буква
+            // оставалась без подсветки. Подсвечиваем букву только внутри {{y|...}}.
+            int actionTag = text.IndexOf("{{y|", StringComparison.Ordinal);
+            if (actionTag < 0) actionTag = text.IndexOf("{{Y|", StringComparison.Ordinal);
+
+            if (actionTag >= 0)
+            {
+                int actionEnd = FindMarkupBlockEnd(text, actionTag);
+                int actionStart = actionTag + 4; // длина "{{y|" — 4 символа
+
+                if (actionEnd >= actionStart)
+                {
+                    string action = text.Substring(actionStart, actionEnd - actionStart);
+
+                    // 2026-12-04: в действие иногда попадает застрявшая латинская буква
+                    // хоткея ("r читать", "{{W|r}} читать"). Снимаем её до анализа.
+                    action = StripStrayHotkeyPrefix(action, key);
+
+                    bool alreadyHighlighted =
+                        action.IndexOf("{{W|", StringComparison.Ordinal) >= 0 ||
+                        action.IndexOf("{{w|", StringComparison.Ordinal) >= 0 ||
+                        action.IndexOf("<color", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    bool validKey = key != '\0' && key != ' ' && char.IsLetter(key);
+
+                    if (validKey && !alreadyHighlighted && ContainsCyrillic(action))
+                    {
+                        int letterIndex = FindBestHotkeyIndex(action, key);
+                        if (letterIndex < 0)
+                        {
+                            for (int i = 0; i < action.Length; i++)
+                            {
+                                if (char.IsLetter(action[i])) { letterIndex = i; break; }
+                            }
+                        }
+
+                        if (letterIndex >= 0)
+                        {
+                            string highlighted = action.Substring(0, letterIndex) +
+                                                 "{{W|" + action[letterIndex] + "}}" +
+                                                 action.Substring(letterIndex + 1);
+                            return text.Substring(0, actionStart) + highlighted + text.Substring(actionEnd);
+                        }
+                    }
+
+                    // Сегмент уже оформлен (или ключ не буквенный) — не трогаем строку целиком,
+                    // чтобы не сломать бейдж клавиши и внешнюю рамку цвета.
+                    return text;
+                }
+            }
+
             text = CapitalizeActionText(text);
             if (key == '\0' || key == ' ' || !char.IsLetter(key)) return text;
             if (text.Contains("<color=") || text.Contains("{{W|") || text.Contains("{{w|")) return text;
@@ -4717,6 +4922,20 @@ namespace RussianLocalization
 
             LogAllGameplayText(text, translated, "Translate");
 
+            // Диагностика роста памяти: раз в 5 минут одна строка в Player.log.
+            if ((System.Threading.Interlocked.Increment(ref memoryLogCounter) & 4095) == 0)
+            {
+                long nowMs = Environment.TickCount;
+                long lastMs = System.Threading.Interlocked.Read(ref lastMemoryLogMs);
+                if (unchecked(nowMs - lastMs) >= 300000)
+                {
+                    System.Threading.Interlocked.Exchange(ref lastMemoryLogMs, nowMs);
+                    LogInfo("[RussianLocalization] mem: cache=" + translationCache.Count +
+                            ", produced=" + producedOutputs.Count +
+                            ", gc=" + (System.GC.GetTotalMemory(false) / 1048576) + "MB");
+                }
+            }
+
             return translated;
         }
 
@@ -4728,11 +4947,21 @@ namespace RussianLocalization
 
             if (string.IsNullOrEmpty(text)) return text;
 
+            // 2026-12-06: в данных игры встречаются неверные ссылки на символы:
+            // G&#148;del (U+0094 вместо ö) и Micha&#143; (U+008F вместо ł).
+            // Один такой символ ломает совпадение целой страницы книги с ключом словаря.
+            if (text.IndexOf('\u0094') >= 0 || text.IndexOf('\u008F') >= 0)
+            {
+                text = text.Replace('\u0094', 'ö').Replace('\u008F', 'ł');
+            }
+
             // Если перевод отключён хоткеем — возвращаем оригинал без кэширования,
 
             // чтобы при включении сразу начали переводиться новые строки.
 
             if (!IsEnabled) return text;
+            EnsureInitialized();
+
 
             string cached;
 
@@ -4759,6 +4988,25 @@ namespace RussianLocalization
             // испортит бренды/ключи внутри неё. См. комментарий у producedOutputs.
 
             if (producedOutputs.ContainsKey(text)) return text;
+
+            // 2026-12-05: обрезанные фрагменты разметки. Игра иногда отдаёт строку
+            // с лишними закрывающими "}}": "Weapon Class: Cudgel (dazes on critical hit)}}".
+            // Снимаем дисбаланс, переводим ядро и возвращаем хвост на место.
+            int openBraces = CountOccurrences(text, "{{");
+            int closeBraces = CountOccurrences(text, "}}");
+            if (closeBraces > openBraces && text.EndsWith("}}", StringComparison.Ordinal))
+            {
+                int excess = (closeBraces - openBraces) * 2;
+                if (text.Length > excess)
+                {
+                    string core = text.Substring(0, text.Length - excess);
+                    string tail = text.Substring(text.Length - excess);
+                    string coreTranslated = TranslateCore(core);
+                    string combined = coreTranslated + tail;
+                    translationCache[text] = combined;
+                    return combined;
+                }
+            }
 
 
 
@@ -5711,7 +5959,7 @@ namespace RussianLocalization
 
                     ScanAlpha(result, out rHasCyr, out rHasEng);
 
-                    if (rHasCyr && rHasEng) producedOutputs.TryAdd(result, 0);
+                    if (rHasCyr && rHasEng && producedOutputs.Count < 20000) producedOutputs.TryAdd(result, 0);
 
                 }
 
@@ -5731,7 +5979,11 @@ namespace RussianLocalization
                                .Replace("[End]", "[Конец]");
             }
 
+            // Кэшируем ПОСЛЕ финальных правок: иначе первый рендер отдаёт «[Конец]», а повторный
+            // берёт из кэша до-правочную версию «[End]» — текст «прыгал» между кадрами.
+            if (result != null) result = RemoveStrayHotkeyLetters(result);
 
+            if (result != null) translationCache[originalText] = result;
 
             return result;
 
@@ -6337,126 +6589,82 @@ namespace RussianLocalization
 
 
             // Если в строке несколько репутаций фракций, разбиваем их и переводим по отдельности
-
-            if (FactionSplitRegex.Matches(text).Count > 1)
-
+            var splitMatches = FactionSplitRegex.Matches(text);
+            if (splitMatches.Count >= 1)
             {
-
-                string[] parts = FactionSplitRegex.Split(text);
-
-                if (parts.Length > 1)
-
+                string[] rawParts = FactionSplitRegex.Split(text);
+                var nonEmptyParts = new List<string>();
+                foreach (var p in rawParts)
                 {
-
-                    var sb = new System.Text.StringBuilder(text.Length);
-
-                    bool anySuccess = false;
-
-                    foreach (var part in parts)
-
-                    {
-
-                        if (string.IsNullOrEmpty(part)) continue;
-
-                        
-
-                        bool partSuccess;
-
-                        string transPart = TryTranslateFactionReputation(part, out partSuccess);
-
-                        if (partSuccess)
-
-                        {
-
-                            sb.Append(transPart);
-
-                            anySuccess = true;
-
-                        }
-
-                        else
-
-                        {
-
-                            sb.Append(TranslateInternal(part));
-
-                        }
-
-                    }
-
-                    if (anySuccess)
-
-                    {
-
-                        success = true;
-
-                        return sb.ToString();
-
-                    }
-
+                    if (!string.IsNullOrEmpty(p)) nonEmptyParts.Add(p);
                 }
 
+                if (nonEmptyParts.Count > 1)
+                {
+                    var sb = new System.Text.StringBuilder(text.Length);
+                    bool anySuccess = false;
+                    foreach (var part in nonEmptyParts)
+                    {
+                        bool partSuccess;
+                        string transPart = TryTranslateFactionReputation(part, out partSuccess);
+                        if (partSuccess)
+                        {
+                            sb.Append(transPart);
+                            anySuccess = true;
+                        }
+                        else
+                        {
+                            sb.Append(TranslateInternal(part));
+                        }
+                    }
+                    if (anySuccess)
+                    {
+                        success = true;
+                        return sb.ToString();
+                    }
+                }
             }
 
-
-
             var leadMatch = System.Text.RegularExpressions.Regex.Match(text, @"^(?<lead>(?:</color>|<color=#[0-9A-Fa-f]+></color>|\s+)*)(?<real>.*)$", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
             string lead = leadMatch.Groups["lead"].Value;
-
             string realText = leadMatch.Groups["real"].Value;
 
-
-
             // 1. Создаем нормализованную версию только для поиска (сопоставления с регуляркой)
-
-            // Мы временно объединяем теги и убираем переносы, чтобы найти совпадение в словаре
-
             string normalized = System.Text.RegularExpressions.Regex.Replace(realText, @"[\r\n]+</color>\s*<color=#[0-9A-Fa-f]+>", " ");
-
             normalized = normalized.Replace("\r", " ").Replace("\n", " ");
-
             while (normalized.Contains("  ")) normalized = normalized.Replace("  ", " ");
-
             normalized = normalized.Trim();
 
-
-
             var match = FactionRegex.Match(normalized);
-
             if (match.Success)
-
             {
-
                 string faction = match.Groups["faction"].Value.Trim();
-
                 string relation = match.Groups["relation"].Value.Trim();
 
+                // Фильтр: не прогоняем через TranslateRelationText не-фракционные 2-цветные строки (оружие, статы, UI)
+                bool looksLikeRelation = relation.IndexOf("care about", StringComparison.OrdinalIgnoreCase) >= 0
+                    || relation.IndexOf("interested in", StringComparison.OrdinalIgnoreCase) >= 0
+                    || relation.IndexOf("despise", StringComparison.OrdinalIgnoreCase) >= 0
+                    || relation.IndexOf("dislike", StringComparison.OrdinalIgnoreCase) >= 0
+                    || relation.IndexOf("favor", StringComparison.OrdinalIgnoreCase) >= 0
+                    || relation.IndexOf("attack you", StringComparison.OrdinalIgnoreCase) >= 0;
 
-
-                string translatedFaction = TranslateFactionCase(faction, "nom");
-                if (string.IsNullOrEmpty(translatedFaction) || translatedFaction == faction) translatedFaction = TranslateInternal(faction);
-
-                string translatedRelation = TranslateRelationText(relation);
-
-
-
-                if (translatedRelation != relation)
-
+                if (looksLikeRelation)
                 {
+                    string translatedFaction = TranslateFactionCase(faction, "nom");
+                    if (string.IsNullOrEmpty(translatedFaction) || translatedFaction == faction) translatedFaction = TranslateInternal(faction);
 
-                    success = true;
+                    string translatedRelation = TranslateRelationText(relation);
 
-                    // ВАЖНО: Вместо жесткого string.Format используем DistributeColors
-
-                    // Это позволит перенести все \n и сложные теги из оригинального realText в перевод
-
-                    string combinedTranslation = translatedFaction + " " + translatedRelation;
-
-                    return lead + DistributeColors(realText, combinedTranslation);
-
+                    if (translatedRelation != relation)
+                    {
+                        success = true;
+                        // ВАЖНО: Вместо жесткого string.Format используем DistributeColors
+                        // Это позволит перенести все \n и сложные теги из оригинального realText в перевод
+                        string combinedTranslation = translatedFaction + " " + translatedRelation;
+                        return lead + DistributeColors(realText, combinedTranslation);
+                    }
                 }
-
             }
             else
             {
@@ -6466,30 +6674,42 @@ namespace RussianLocalization
                     string faction = plainMatch.Groups["faction"].Value.Trim();
                     string relation = plainMatch.Groups["relation"].Value.Trim();
 
-                    string translatedFaction = TranslateFactionCase(faction, "nom");
-                    bool hasFactionTranslation = !string.IsNullOrEmpty(translatedFaction) && translatedFaction != faction;
-                    if (!hasFactionTranslation)
-                    {
-                        translatedFaction = TranslateInternal(faction);
-                        hasFactionTranslation = !string.IsNullOrEmpty(translatedFaction) && translatedFaction != faction;
-                    }
+                    // Отсекаем обычные диалоги вроде "May the Fates favor you. Live and drink."
+                    bool isKnownFaction = factionCases.ContainsKey(faction)
+                        || factionCases.ContainsKey("The " + faction)
+                        || (faction.StartsWith("the ", StringComparison.OrdinalIgnoreCase) && factionCases.ContainsKey(faction.Substring(4)))
+                        || faction.StartsWith("villagers of ", StringComparison.OrdinalIgnoreCase)
+                        || faction.StartsWith("the villagers of ", StringComparison.OrdinalIgnoreCase)
+                        || faction.IndexOf("Cult of ", StringComparison.OrdinalIgnoreCase) >= 0
+                        || faction.IndexOf("Kith of ", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool hasFactionAttitudeTail = relation.IndexOf("attack you", StringComparison.OrdinalIgnoreCase) >= 0
+                        || relation.IndexOf("care about you", StringComparison.OrdinalIgnoreCase) >= 0
+                        || relation.IndexOf("interested in", StringComparison.OrdinalIgnoreCase) >= 0;
 
-                    if (hasFactionTranslation)
+                    if (isKnownFaction || hasFactionAttitudeTail)
                     {
-                        string translatedRelation = TranslateRelationText(relation);
-
-                        if (translatedRelation != relation)
+                        string translatedFaction = TranslateFactionCase(faction, "nom");
+                        bool hasFactionTranslation = !string.IsNullOrEmpty(translatedFaction) && translatedFaction != faction;
+                        if (!hasFactionTranslation)
                         {
-                            success = true;
-                            bool endsWithDot = normalized.EndsWith(".");
-                            return lead + translatedFaction + " " + translatedRelation + (endsWithDot ? "." : "");
+                            translatedFaction = TranslateInternal(faction);
+                            hasFactionTranslation = !string.IsNullOrEmpty(translatedFaction) && translatedFaction != faction;
+                        }
+
+                        if (hasFactionTranslation)
+                        {
+                            string translatedRelation = TranslateRelationText(relation);
+
+                            if (translatedRelation != relation)
+                            {
+                                success = true;
+                                bool endsWithDot = normalized.EndsWith(".");
+                                return lead + translatedFaction + " " + translatedRelation + (endsWithDot ? "." : "");
+                            }
                         }
                     }
                 }
             }
-
-
-
             // Резервный пошаблонный поиск отношений (fallback для строк без тегов или со странной структурой)
 
             string cleanText = realText.Trim();
@@ -6860,6 +7080,195 @@ namespace RussianLocalization
         private static readonly ConcurrentDictionary<string, byte> patternMissCache = new ConcurrentDictionary<string, byte>();
         private const int PatternMissCacheMaxEntries = 8192;
 
+        /// <summary>
+        /// 2026-12-04: строит patternLiteralHints параллельно patternDictionary.
+        /// Вызывается один раз после загрузки всех шаблонов (main + morphology).
+        /// </summary>
+        private static void BuildPatternLiteralHints()
+        {
+            patternLiteralHints.Clear();
+            for (int i = 0; i < patternDictionary.Count; i++)
+            {
+                patternLiteralHints.Add(ExtractRequiredLiteralHint(patternDictionary[i].Key.ToString(), 6));
+            }
+
+            int hinted = 0;
+            for (int i = 0; i < patternLiteralHints.Count; i++)
+            {
+                if (patternLiteralHints[i] != null) hinted++;
+            }
+
+            LogInfo("[RussianLocalization] Pattern literal hints: " + hinted + " of " + patternLiteralHints.Count);
+        }
+
+        /// <summary>
+        /// Возвращает литерал, который ОБЯЗАН присутствовать в строке, либо null.
+        /// Берётся самая длинная литеральная серия ВНЕ групп (depth 0), без альтернации
+        /// верхнего уровня и без квантора ?/*/{...} сразу после неё. Такой литерал
+        /// гарантированно есть в любой строке, которую шаблон может полностью покрыть.
+        /// Если литерал извлечь нельзя — правило работает как раньше (полный Regex.Match).
+        /// </summary>
+        private static string ExtractRequiredLiteralHint(string pattern, int minLen)
+        {
+            if (string.IsNullOrEmpty(pattern)) return null;
+
+            int depth = 0;
+            bool inClass = false;
+
+            // Альтернация верхнего уровня делает литералы необязательными.
+            for (int i = 0; i < pattern.Length; i++)
+            {
+                char c = pattern[i];
+                if (c == '\\') { i++; continue; }
+                if (inClass)
+                {
+                    if (c == ']') inClass = false;
+                    continue;
+                }
+                if (c == '[') { inClass = true; continue; }
+                if (c == '(') depth++;
+                else if (c == ')') { if (depth > 0) depth--; }
+                else if (c == '|' && depth == 0) return null;
+            }
+
+            depth = 0;
+            inClass = false;
+            StringBuilder sb = new StringBuilder(24);
+            string best = null;
+            List<string> runs = new List<string>();
+
+            for (int i = 0; i < pattern.Length; i++)
+            {
+                char c = pattern[i];
+
+                if (c == '\\')
+                {
+                    ConsiderLiteralHint(sb, ref best, runs, minLen, false);
+                    if (i + 1 < pattern.Length)
+                    {
+                        char n = pattern[i + 1];
+                        if (n == 'k' && i + 2 < pattern.Length && pattern[i + 2] == '<')
+                        {
+                            int e = pattern.IndexOf('>', i);
+                            i = e < 0 ? pattern.Length : e;
+                        }
+                        else if ((n == 'p' || n == 'P') && i + 2 < pattern.Length && pattern[i + 2] == '{')
+                        {
+                            int e = pattern.IndexOf('}', i);
+                            i = e < 0 ? pattern.Length : e;
+                        }
+                        else
+                        {
+                            i++;
+                        }
+                    }
+                    continue;
+                }
+
+                if (inClass)
+                {
+                    if (c == ']') inClass = false;
+                    continue;
+                }
+                if (c == '[')
+                {
+                    ConsiderLiteralHint(sb, ref best, runs, minLen, false);
+                    inClass = true;
+                    continue;
+                }
+
+                if (c == '(')
+                {
+                    ConsiderLiteralHint(sb, ref best, runs, minLen, false);
+                    depth++;
+                    continue;
+                }
+                if (c == ')')
+                {
+                    ConsiderLiteralHint(sb, ref best, runs, minLen, false);
+                    if (depth > 0) depth--;
+                    continue;
+                }
+
+                if (c == '.' || c == '^' || c == '$' || c == '|' || c == '+' || c == '}')
+                {
+                    ConsiderLiteralHint(sb, ref best, runs, minLen, false);
+                    continue;
+                }
+                if (c == '?' || c == '*')
+                {
+                    // Квантор делает последний литерал необязательным — серию отбрасываем.
+                    ConsiderLiteralHint(sb, ref best, runs, minLen, true);
+                    continue;
+                }
+                if (c == '{')
+                {
+                    ConsiderLiteralHint(sb, ref best, runs, minLen, true);
+                    int e = pattern.IndexOf('}', i);
+                    i = e < 0 ? pattern.Length : e;
+                    continue;
+                }
+
+                if (depth == 0) sb.Append(c);
+                else ConsiderLiteralHint(sb, ref best, runs, minLen, false);
+            }
+
+            ConsiderLiteralHint(sb, ref best, runs, minLen, false);
+
+            if (best == null)
+            {
+                // Запасной вариант: самое длинное слово (>=4 символов) из уже признанных
+                // обязательными литеральных серий. Нужно для коротких меток вроде "Back",
+                // где единственный литерал короче основного порога.
+                for (int r = 0; r < runs.Count; r++)
+                {
+                    string run = runs[r];
+                    int wordStart = -1;
+                    for (int i = 0; i <= run.Length; i++)
+                    {
+                        bool alnum = i < run.Length && ((run[i] >= 'A' && run[i] <= 'Z') || (run[i] >= 'a' && run[i] <= 'z') || (run[i] >= '0' && run[i] <= '9'));
+                        if (alnum)
+                        {
+                            if (wordStart < 0) wordStart = i;
+                        }
+                        else if (wordStart >= 0)
+                        {
+                            int len = i - wordStart;
+                            if (len >= 4 && (best == null || len > best.Length))
+                            {
+                                best = run.Substring(wordStart, len);
+                            }
+                            wordStart = -1;
+                        }
+                    }
+                }
+            }
+
+            if (best == null) return null;
+
+            for (int i = 0; i < best.Length; i++)
+            {
+                char ch = best[i];
+                if (ch < ' ' || ch > '~') return null; // только печатный ASCII
+            }
+
+            return best;
+        }
+
+        private static void ConsiderLiteralHint(StringBuilder sb, ref string best, List<string> runs, int minLen, bool discard)
+        {
+            if (!discard && sb.Length > 0)
+            {
+                string candidate = sb.ToString();
+                runs.Add(candidate);
+                if (candidate.Length >= minLen && (best == null || candidate.Length > best.Length))
+                {
+                    best = candidate;
+                }
+            }
+            sb.Length = 0;
+        }
+
         public static string TryTranslatePattern(string text, out bool success)
 
 
@@ -7028,7 +7437,9 @@ namespace RussianLocalization
 
 
 
-            var placeholderRegex = new System.Text.RegularExpressions.Regex(@"\{(?<name>[a-zA-Z0-9_]+)(?::(?<case>[a-z]+))?\}");
+            // 2026-11-28: Поддерживаем одинарные {case:ingredients|list} и {ingredients:acc}, не задевая {{case:...}},
+            // при этом НЕ ставим (?!\}) в конце, иначе {{Y|{hp}}} и {{rules|{n}}} не заменяются перед закрывающим }}.
+            var placeholderRegex = new System.Text.RegularExpressions.Regex(@"(?<!\{)\{(?:case:(?=[a-zA-Z0-9_]+(?::[a-z]+)?\|list\}))?(?<name>[a-zA-Z0-9_]+)(?::(?<case>[a-z]+))?(?:\|list)?\}");
 
 
 
@@ -7048,7 +7459,30 @@ namespace RussianLocalization
 
                     var regex = rule.Key;
 
-                    var match = regex.Match(candidate);
+                    // 2026-12-04: дешёвый префильтр. Если у шаблона есть обязательный
+                    // литерал (вне групп и без квантора), а в кандидате его нет —
+                    // шаблон не может совпасть, Regex не вызываем.
+                    string literalHint = i < patternLiteralHints.Count ? patternLiteralHints[i] : null;
+
+                    if (literalHint != null && candidate.IndexOf(literalHint, StringComparison.OrdinalIgnoreCase) < 0) continue;
+
+                    System.Text.RegularExpressions.Match match;
+                    try
+                    {
+                        match = regex.Match(candidate);
+                    }
+                    catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+                    {
+                        // 2026-12-04: защита от катастрофического бэктрекинга в отдельных
+                        // шаблонах (например, метка "Back" на длинной строке). Пропускаем
+                        // правило, чтобы не подвешивать кадр; логируем один раз за сессию.
+                        if (!patternTimeoutLogged)
+                        {
+                            patternTimeoutLogged = true;
+                            LogInfo("[RussianLocalization] Pattern regex timeout, rule skipped: " + regex.ToString());
+                        }
+                        continue;
+                    }
 
 
 
@@ -7139,7 +7573,11 @@ namespace RussianLocalization
                                 if (name == "items" || name == "ingredients" || name == "list")
                                 {
                                     string val = group.Value;
-                                    string uniform = System.Text.RegularExpressions.Regex.Replace(val, @",?\s+and\s+(?:a\s+|an\s+|the\s+|some\s+)?", ", ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                    string uniform = System.Text.RegularExpressions.Regex.Replace(
+                                        val,
+                                        @",?\s+\band\b\s+(?:a\s+|an\s+|the\s+|some\s+)?",
+                                        ", ",
+                                        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                                     string[] items = uniform.Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries);
                                     var transItems = new List<string>();
                                     MorphCase targetCase = MorphCase.Gen;
@@ -7149,48 +7587,50 @@ namespace RussianLocalization
                                     {
                                         string itRaw = it.Trim();
                                         if (string.IsNullOrEmpty(itRaw)) continue;
-                                        var measMatch = System.Text.RegularExpressions.Regex.Match(itRaw,
-                                            @"^(?:(?<meas>(?:a\s+)?pinch of|(?:a\s+)?dash of|(?:a\s+)?smidgen of|(?:a\s+)?sprinkle of|(?:a\s+)?nip of|(?:a\s+)?(?:[a-zA-Z]+\s+)?dram of|\d+\s+drams? of|some|a|an)\s+)?(?<core>.+)$",
+                                        string itCleanLead = StripInlineFormattingForLookup(itRaw);
+                                        var measMatch = System.Text.RegularExpressions.Regex.Match(itCleanLead,
+                                            @"^(?:(?<meas>(?:a\s+)?pinch of|(?:a\s+)?dash of|(?:a\s+)?smidgen of|(?:a\s+)?sprinkle of|(?:a\s+)?nip of|(?:a\s+)?noseful of|(?:a\s+)?(?:[a-zA-Z]+\s+)?dram of|\d+\s+drams? of|some|a|an)\s+)?(?<core>.+)$",
                                             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                                         if (measMatch.Success && measMatch.Groups["meas"].Success && !string.IsNullOrEmpty(measMatch.Groups["meas"].Value))
                                         {
-                                            string meas = measMatch.Groups["meas"].Value.ToLowerInvariant();
-                                            string core = measMatch.Groups["core"].Value;
-                                            string trCore = ContainsCyrillic(core) ? core : TranslateText(core, true);
-                                            if (!ContainsCyrillic(trCore))
+                                            string meas = measMatch.Groups["meas"].Value.Trim().ToLowerInvariant();
+                                            string core = measMatch.Groups["core"].Value.Trim();
+                                            if (meas == "a" || meas == "an")
                                             {
-                                                trCore = TranslateRecordFinalName(core);
+                                                transItems.Add(TranslateIngredientPhrase(core, targetCase));
+                                                continue;
                                             }
-                                            if (ContainsCyrillic(trCore))
-                                            {
-                                                trCore = MorphologyService.Decline(trCore, MorphCase.Gen);
-                                            }
+                                            string trCore = TranslateIngredientPhrase(core, MorphCase.Gen);
                                             string measRu = "";
-                                            if (meas.Contains("pinch of") || meas.Contains("sprinkle of")) measRu = "щепотку ";
-                                            else if (meas.Contains("dash of")) measRu = "каплю ";
-                                            else if (meas.Contains("smidgen of")) measRu = "чуточку ";
+                                            if (meas.Contains("pinch of") || meas.Contains("sprinkle of")) measRu = (targetCase == MorphCase.Acc) ? "щепотку " : "щепотки ";
+                                            else if (meas.Contains("dash of")) measRu = (targetCase == MorphCase.Acc) ? "каплю " : "капли ";
+                                            else if (meas.Contains("smidgen of")) measRu = (targetCase == MorphCase.Acc) ? "чуточку " : "чуточки ";
                                             else if (meas.Contains("nip of")) measRu = "кусочек ";
+                                            else if (meas.Contains("noseful of")) measRu = "горстку ";
                                             else if (meas == "a dram of" || meas == "dram of") measRu = "драм ";
-                                            else if (meas.Contains("dram of"))
+                                            else if (meas.Contains("dram of") || meas.Contains("drams of"))
                                             {
-                                                string mat = meas.Replace("a ", "").Replace(" dram of", "").Trim();
-                                                string trMat = TranslateText(mat, true);
-                                                measRu = trMat + " драм ";
+                                                var matMatch = System.Text.RegularExpressions.Regex.Match(meas, @"^(?:(?<cnt>\d+)|(?:a\s+)?(?<mat>.+?))\s+drams?\s+of$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                                if (matMatch.Success && matMatch.Groups["cnt"].Success && !string.IsNullOrEmpty(matMatch.Groups["cnt"].Value))
+                                                {
+                                                    measRu = matMatch.Groups["cnt"].Value + " драм ";
+                                                }
+                                                else if (matMatch.Success && matMatch.Groups["mat"].Success)
+                                                {
+                                                    string matAdj = TranslateIngredientMaterialAdjective(matMatch.Groups["mat"].Value.Trim());
+                                                    measRu = matAdj + " драм ";
+                                                }
+                                                else
+                                                {
+                                                    measRu = System.Text.RegularExpressions.Regex.Replace(meas, @"(\d+)\s+drams?\s+of", "$1 драм ");
+                                                }
                                             }
-                                            else if (meas.Contains("dram")) measRu = System.Text.RegularExpressions.Regex.Replace(meas, @"(\d+)\s+drams?\s+of", "$1 драм ");
                                             else if (meas.StartsWith("some")) measRu = "немного ";
-                                            else if (meas == "a" || meas == "an") measRu = "";
                                             transItems.Add(measRu + trCore);
                                             continue;
                                         }
-                                        string itTrim = System.Text.RegularExpressions.Regex.Replace(itRaw, @"^(?:a|an|the|some)\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                                        string tr = ContainsCyrillic(itTrim) ? itTrim : TranslateText(itTrim, true);
-                                        if (!ContainsCyrillic(tr)) tr = TranslateRecordFinalName(itTrim);
-                                        if (ContainsCyrillic(tr))
-                                        {
-                                            tr = MorphologyService.Decline(tr, targetCase);
-                                        }
-                                        transItems.Add(tr);
+                                        string itTrim = System.Text.RegularExpressions.Regex.Replace(itCleanLead, @"^(?:a|an|the|some)\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                        transItems.Add(TranslateIngredientPhrase(itTrim, targetCase));
                                     }
                                     if (transItems.Count == 0) return val;
                                     if (transItems.Count == 1) return transItems[0];
@@ -7365,18 +7805,108 @@ namespace RussianLocalization
 
 
             return text;
-
-
-
         }
 
+        private static string StripInlineFormattingForLookup(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s;
+            string r = StripAmpColorCodes(s);
+            if (r.IndexOf('<') >= 0) r = ColorTagRegex.Replace(r, "");
+            if (r.IndexOf("{{") >= 0) r = System.Text.RegularExpressions.Regex.Replace(r, @"\{\{[A-Za-z0-9_&| -]+\|", "");
+            if (r.IndexOf("}}") >= 0) r = r.Replace("}}", "");
+            while (r.Contains("  ")) r = r.Replace("  ", " ");
+            return r.Trim();
+        }
 
+        private static string TranslateIngredientMaterialAdjective(string mat)
+        {
+            if (string.IsNullOrEmpty(mat)) return mat;
+            switch (mat.Trim().ToLowerInvariant())
+            {
+                case "palladium": return "палладиевый";
+                case "iron": return "железный";
+                case "bronze": return "бронзовый";
+                case "steel": return "стальной";
+                case "carbide": return "карбидный";
+                case "fullerite": return "фуллеритовый";
+                case "crysteel": return "кристаллостальной";
+                case "zetachrome": return "зетахромный";
+                case "glass": return "стеклянный";
+                case "gold": return "золотой";
+                case "silver": return "серебряный";
+                case "copper": return "медный";
+                case "brass": return "латунный";
+                case "clay": return "глиняный";
+                case "stone": return "каменный";
+                case "wooden":
+                case "wood": return "деревянный";
+                case "leather": return "кожаный";
+                case "plastic": return "пластиковый";
+                case "amber": return "янтарный";
+                case "obsidian": return "обсидиановый";
+                default:
+                    string trMat = TranslateText(mat, true);
+                    if (ContainsCyrillic(trMat))
+                        return MorphologyService.ForceDeclineAdjective(trMat, MorphGender.Masc, MorphCase.Nom, MorphNumber.Singular);
+                    return trMat;
+            }
+        }
 
+        private static string TranslateIngredientPhrase(string rawPhrase, MorphCase targetCase)
+        {
+            if (string.IsNullOrWhiteSpace(rawPhrase)) return rawPhrase;
+            string clean = StripInlineFormattingForLookup(rawPhrase);
+            if (string.IsNullOrEmpty(clean)) return rawPhrase;
 
+            bool hasLatin = System.Text.RegularExpressions.Regex.IsMatch(clean, @"[a-zA-Z]");
+            string tr = hasLatin ? TranslateText(clean, true) : clean;
 
+            if (System.Text.RegularExpressions.Regex.IsMatch(tr, @"[a-zA-Z]"))
+            {
+                string[] words = clean.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length > 1)
+                {
+                    for (int splitIdx = 1; splitIdx < words.Length; splitIdx++)
+                    {
+                        string tail = string.Join(" ", words, splitIdx, words.Length - splitIdx);
+                        string trTail = TranslateText(tail, true);
+                        if (ContainsCyrillic(trTail) && !System.Text.RegularExpressions.Regex.IsMatch(trTail, @"[a-zA-Z]"))
+                        {
+                            string head = string.Join(" ", words, 0, splitIdx);
+                            string trHead = TranslateText(head, true);
+                            if (!ContainsCyrillic(trHead)) trHead = TranslateRecordFinalName(head);
+                            if (ContainsCyrillic(trHead))
+                            {
+                                string tailHeadWord = trTail.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)[0];
+                                MorphGender tailGender = MorphologyService.DetectGenderForWord(tailHeadWord);
+                                string[] adjTokens = trHead.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                                for (int ai = 0; ai < adjTokens.Length; ai++)
+                                {
+                                    adjTokens[ai] = MorphologyService.ForceDeclineAdjective(adjTokens[ai], tailGender, MorphCase.Nom, MorphNumber.Singular);
+                                }
+                                tr = string.Join(" ", adjTokens) + " " + trTail;
+                            }
+                            else
+                            {
+                                tr = trHead + " " + trTail;
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
 
+            if (!ContainsCyrillic(tr))
+            {
+                tr = TranslateRecordFinalName(clean);
+            }
 
-        // Быстрая проверка имён клавиш через HashSet — избегаем повторных сравнений строк.
+            if (ContainsCyrillic(tr) && !System.Text.RegularExpressions.Regex.IsMatch(tr, @"[a-zA-Z]"))
+            {
+                tr = MorphologyService.Decline(tr, targetCase);
+            }
+            return tr;
+        }// Быстрая проверка имён клавиш через HashSet — избегаем повторных сравнений строк.
 
         private static readonly HashSet<string> KeyNameSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 
@@ -9497,6 +10027,7 @@ namespace RussianLocalization
         public static string TranslateMarkup(string text)
         {
             if (!IsEnabled) return text;
+            EnsureInitialized();
             long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             string translated = TranslateMarkup(text, 0);
             long stopTicks = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -10834,6 +11365,7 @@ namespace RussianLocalization
         private static string TranslateTextCore(string text, bool forceWordReplacement = false)
         {
             if (string.IsNullOrEmpty(text)) return text;
+            EnsureInitialized();
             if (string.IsNullOrWhiteSpace(text)) return text;
 
             bool hasLetter = false;
@@ -12623,7 +13155,7 @@ namespace RussianLocalization
 
             // Не пишем all_gameplay_texts.txt в папку мода — только в Documents
 
-            bool externalLog = filename == "all_gameplay_texts.txt" || filename == "translation_defects.txt" || filename == "slow_operations.txt" || filename == "untranslated_gameplay.txt";
+            bool externalLog = filename == "all_gameplay_texts.txt" || filename == "translation_defects.txt" || filename == "slow_operations.txt" || filename == "untranslated_gameplay.txt" || filename == "untranslated.txt" || filename == "word_replacements.txt" || filename == "gameplay_review.txt" || filename == "ascii_input_cyrillic.txt";
 
             if (!externalLog && !string.IsNullOrEmpty(CachedModPath))
 
@@ -12863,6 +13395,19 @@ namespace RussianLocalization
 
 
 
+        // Структурная подпись для QA-валидатора: разметка сравнивается как структура, а не как
+        // «мешок» токенов. {{tag|...}} даёт вклад только именем тега и числом закрывающих }},
+        // поэтому перевод СОДЕРЖИМОГО тега ({{g|[begin trade]}} -> {{g|[начать торговлю]}})
+        // больше не считается дефектом, а реальная потеря обёртки ({{K|[End]}} -> [Конец]) видна.
+        private static readonly System.Text.RegularExpressions.Regex RuntimeTagOpenRegex =
+            new System.Text.RegularExpressions.Regex(@"\{\{([A-Za-z0-9_#^&\-]+)\|", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly System.Text.RegularExpressions.Regex RuntimeColorTagRegex =
+            new System.Text.RegularExpressions.Regex(@"</?color(?:=[^>]*)?>", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly System.Text.RegularExpressions.Regex RuntimeInlinePlaceholderRegex =
+            new System.Text.RegularExpressions.Regex(@"\{\d+\}|\{[A-Za-z_][A-Za-z0-9_]*\}|%[A-Za-z_][A-Za-z0-9_]*%|%\d+|=[A-Za-z_][A-Za-z0-9_.]*=", System.Text.RegularExpressions.RegexOptions.Compiled);
+
         private static string GetRuntimePlaceholderSignature(string text)
 
         {
@@ -12871,19 +13416,56 @@ namespace RussianLocalization
 
 
 
-            var tokens = new List<string>();
+            var tags = new List<string>();
 
-            foreach (System.Text.RegularExpressions.Match match in RuntimePlaceholderRegex.Matches(text))
+            foreach (System.Text.RegularExpressions.Match m in RuntimeTagOpenRegex.Matches(text)) tags.Add("{{" + m.Groups[1].Value + "|");
+
+            tags.Sort(StringComparer.Ordinal);
+
+
+
+            var colors = new List<string>();
+
+            foreach (System.Text.RegularExpressions.Match m in RuntimeColorTagRegex.Matches(text)) colors.Add(m.Value.StartsWith("</") ? "/color" : "color");
+
+            colors.Sort(StringComparer.Ordinal);
+
+
+
+            var inline = new List<string>();
+
+            foreach (System.Text.RegularExpressions.Match m in RuntimeInlinePlaceholderRegex.Matches(text)) inline.Add(m.Value);
+
+            inline.Sort(StringComparer.Ordinal);
+
+
+
+            return "tags=" + string.Join(",", tags.ToArray()) +
+                   "|close=" + CountOccurrences(text, "}}") +
+                   "|color=" + string.Join(",", colors.ToArray()) +
+                   "|inline=" + string.Join(",", inline.ToArray());
+
+        }
+
+        private static int CountOccurrences(string haystack, string needle)
+
+        {
+
+            if (string.IsNullOrEmpty(haystack) || string.IsNullOrEmpty(needle)) return 0;
+
+            int count = 0, idx = 0;
+
+            while ((idx = haystack.IndexOf(needle, idx, StringComparison.Ordinal)) >= 0)
 
             {
 
-                tokens.Add(match.Value);
+                count++;
+
+                idx += needle.Length;
 
             }
 
-            tokens.Sort(StringComparer.Ordinal);
-
-            return string.Join("|", tokens.ToArray());
+            return count;
 
         }
 
@@ -13272,8 +13854,53 @@ namespace RussianLocalization
             }
         }
 
+        // 2026-12-04: логи пишутся ТОЛЬКО в локальной (не-Workshop) сборке.
+        // - Steam Workshop: выключено по умолчанию (у игроков не должно быть записи на диск,
+        //   роста словарей и просадок). Включить можно только явным enable_text_logging.txt.
+        // - Локальная папка мода (разработчик): включено по умолчанию,
+        //   отключается файлом disable_text_logging.txt.
+        private static void ApplyTextLoggingPreference(string modPath)
+        {
+            try
+            {
+                bool workshop = IsWorkshopPath(modPath);
+                if (!workshop)
+                {
+                    try { workshop = UpdateService.IsSteamWorkshopInstall(); } catch { }
+                }
+
+                bool enableMarker = !string.IsNullOrEmpty(modPath) && File.Exists(Path.Combine(modPath, "enable_text_logging.txt"));
+                bool disableMarker = !string.IsNullOrEmpty(modPath) && File.Exists(Path.Combine(modPath, "disable_text_logging.txt"));
+
+                // Workshop: по умолчанию выключено, включается только явным файлом.
+                // Локальная сборка: по умолчанию включено, выключается файлом.
+                bool enabled = workshop ? enableMarker : !disableMarker;
+
+                EnableAllGameplayTextLogging = enabled;
+                EnableUntranslatedLogging = enabled;
+
+                LogInfo("[RussianLocalization] Text logging " + (enabled ? "enabled" : "disabled") +
+                        " (workshop=" + workshop + ", enableMarker=" + enableMarker + ", disableMarker=" + disableMarker + ")");
+            }
+            catch
+            {
+                // Безопасный режим: при любой ошибке определения — не логируем (важнее не тормозить игрока).
+                EnableAllGameplayTextLogging = false;
+                EnableUntranslatedLogging = false;
+            }
+        }
+
+        private static bool IsWorkshopPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string norm = path.Replace('\\', '/').ToLowerInvariant();
+            return norm.Contains("/workshop/") || norm.Contains("/333640/");
+        }
+
         private static void LogAllGameplayText(string original, string translated, string route)
         {
+            if (!EnableAllGameplayTextLogging && !EnableUntranslatedLogging && !DebugFileLogging) return;
+
             if (EnableUntranslatedLogging)
             {
                 TryLogUntranslatedGameplay(original, translated, route);
@@ -13312,10 +13939,6 @@ namespace RussianLocalization
 
 
 
-                ValidateRuntimeTranslation(original, translated);
-
-
-
                 // Дедупликация по паре [RAW]/[RES] без привязки к routeName, чтобы одна и та же строка
 
                 // не логировалась многократно из разных методов вызова (Translate, TranslateTextStrict и т.д.)
@@ -13325,6 +13948,10 @@ namespace RussianLocalization
                 if (loggedAllTexts.TryAdd(fingerprint, 0))
 
                 {
+
+                    // Валидация только для НОВЫХ пар: раньше она исполнялась на каждом вызове,
+                    // включая попадания в кэш (2×Regex.Matches и до 4×NormalizeLogText в кадре).
+                    ValidateRuntimeTranslation(original, translated);
 
                     string fullEntry = "---" + Environment.NewLine +
 
@@ -16157,6 +16784,7 @@ namespace RussianLocalization
         {
             try
             {
+                EnsureInitialized();
                 string f11Bullet = UpdateService.IsSteamWorkshopInstall()
                     ? "  {{K|• Обновления: русификатор обновляется автоматически через Steam Workshop}}\n\n"
                     : "  {{W|• [F11] — обновление перевода в 1 клик прямо из игры (сделано для вашего удобства; работает для Git / не-Steam версий, в Workshop всё обновляется автоматически)}}\n\n";
@@ -19073,9 +19701,7 @@ namespace RussianLocalization
             [System.Runtime.InteropServices.DllImport("user32.dll")]
             private static extern short GetAsyncKeyState(int vKey);
             private const int VK_F10 = 0x79;
-            private const int VK_F1 = 0x70;
             private static bool _f10WasPressed;
-            private static bool _f1WasPressed;
 
             private void Update()
             {
@@ -19088,12 +19714,9 @@ namespace RussianLocalization
                     }
                     _f10WasPressed = f10;
 
-                    bool f1 = (GetAsyncKeyState(VK_F1) & 0x8000) != 0;
-                    if (f1 && !_f1WasPressed)
-                    {
-                        TranslationEngine.ToggleLocalization();
-                    }
-                    _f1WasPressed = f1;
+                    // F1 намеренно НЕ переключает перевод: клавиша занята игрой, а случайное
+                    // нажатие молча выключало русификатор без индикации состояния.
+                    // Переключение — только F10 (см. баннер мода).
                 }
                 catch { }
             }
@@ -19187,6 +19810,8 @@ namespace RussianLocalization
 
 
                     if (_tmpLastText.TryGetValue(id, out string lastText) && lastText == cur) continue;
+
+                    if (_tmpLastText.Count > 16384) _tmpLastText.Clear();
 
                     _tmpLastText[id] = cur;
 
@@ -20412,6 +21037,7 @@ namespace RussianLocalization
             {
 
             if (string.IsNullOrEmpty(text)) return text;
+            EnsureInitialized();
 
 
 
@@ -23280,23 +23906,30 @@ namespace RussianLocalization
 
                 string entry = "[" + marker + "] " + trimmed + Environment.NewLine;
 
-                if (!string.IsNullOrEmpty(TranslationEngine.CachedModPath))
+                // Пишем в Documents\CavesOfQud_RU_Logs, а не в папку мода: рантайм-логи не должны
+                // попадать в публикацию Workshop (та же логика, что в ветке externalLog).
+
+                try
 
                 {
 
-                    try
+                    string docsDir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+                    if (!string.IsNullOrEmpty(docsDir))
 
                     {
 
-                        string p = System.IO.Path.Combine(TranslationEngine.CachedModPath, "ascii_input_cyrillic.txt");
+                        if (!Directory.Exists(docsDir)) Directory.CreateDirectory(docsDir);
+
+                        string p = Path.Combine(docsDir, "CavesOfQud_RU_Logs", "ascii_input_cyrillic.txt");
 
                         System.IO.File.AppendAllText(p, entry, System.Text.Encoding.UTF8);
 
                     }
 
-                    catch { /* некритично — диагностика */ }
-
                 }
+
+                catch { /* некритично — диагностика */ }
 
             }
 

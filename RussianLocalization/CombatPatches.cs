@@ -169,7 +169,8 @@ namespace RussianLocalization
                     bool isHit = verb.StartsWith("hit");
                     
                     // Переводим субъекта
-                    string attackerName = attackerIsPlayer ? "Вы" : TranslationEngine.Translate(subjStr.Replace("The ", "").Replace("the ", ""));
+                    string cleanSubj = Regex.Replace(subjStr, @"^(?:The|the)\s+", "");
+                    string attackerName = attackerIsPlayer ? "Вы" : TranslationEngine.Translate(cleanSubj);
                     attackerName = MorphologyService.Decline(attackerName, MorphCase.Nom);
 
                     // Переводим объект
@@ -177,7 +178,11 @@ namespace RussianLocalization
                     if (!string.IsNullOrEmpty(objStr))
                     {
                         if (objStr.Equals("you", StringComparison.OrdinalIgnoreCase)) defenderName = "вас";
-                        else defenderName = MorphologyService.Decline(TranslationEngine.Translate(objStr.Replace("The ", "").Replace("the ", "")), MorphCase.Acc);
+                        else
+                        {
+                            string cleanObj = Regex.Replace(objStr, @"^(?:The|the)\s+", "");
+                            defenderName = MorphologyService.Decline(TranslationEngine.Translate(cleanObj), MorphCase.Acc);
+                        }
                     }
 
                     // Переводим оружие
@@ -185,7 +190,7 @@ namespace RussianLocalization
                     string weaponName = "";
                     if (!string.IsNullOrEmpty(weaponStr))
                     {
-                        weaponStr = weaponStr.Replace("a ", "").Replace("an ", "").Replace("your ", "").Replace("his ", "").Replace("her ", "").Replace("their ", "");
+                        weaponStr = Regex.Replace(weaponStr, @"\b(?:a|an|your|his|her|their)\s+", "", RegexOptions.IgnoreCase).Trim();
                         weaponName = MorphologyService.Decline(PrepareWeaponName(weaponStr), MorphCase.Ins);
                     }
 
