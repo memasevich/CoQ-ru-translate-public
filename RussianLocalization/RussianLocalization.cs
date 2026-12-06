@@ -7598,6 +7598,19 @@ namespace RussianLocalization
 
                                 }
 
+                                // Имена поселений в шаблонах репутации приходят латиницей
+                                // (Durpa, Hamrid). Транслитерируем их, чтобы не было
+                                // «Жители поселения Durpa».
+                                if ((name == "town" || name == "vill") && !ContainsCyrillic(group.Value))
+                                {
+                                    string townValue = group.Value.Trim();
+                                    if (townValue.Length > 0 &&
+                                        System.Text.RegularExpressions.Regex.IsMatch(townValue, @"^[A-Za-z][A-Za-z'\- ]*$"))
+                                    {
+                                        return TransliterateLatinName(townValue);
+                                    }
+                                }
+
                                 if (name == "features" || name == "mutations")
                                 {
                                     string[] parts = group.Value.Split(',');
