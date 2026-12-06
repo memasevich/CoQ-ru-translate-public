@@ -6180,5 +6180,8 @@
   "^(?<name>.+?), (?:legendary|легендарный) (?<mutations>.+?) basks in the sunlight and absorbs the nourishing rays\\.$": "{name}, легендарный {mutations} греется на солнце и впитывает живительные лучи.",
   "^On the auspicious (?<day>\\d+)(?:st|nd|rd|th) of (?<mutations>.+?), (?<name>.+?) arrived in (?<v>.+?) and began (?<poss>.+?) prodigious odyssey through Qud\\.$": "В благоприятный {day}-й день месяца {mutations} {name} прибыл(а) в {v} и начал(а) своё великое странствие по Куду.",
   "^Release (?<mutations>.+?) \\[off\\] <(?<key>.+?)>$": "Выпустить {mutations} [выкл] <{key}>",
-  "^Release (?<mutations>.+?) \\[on\\] <(?<key>.+?)>$": "Выпустить {mutations} [вкл] <{key}>"
+  "^Release (?<mutations>.+?) \\[on\\] <(?<key>.+?)>$": "Выпустить {mutations} [вкл] <{key}>",
+  "^- This mutation's rank is decreased by (?<n>\\d+) due to your low (?<mutations>.+?)\\.$": "- Ранг этой мутации снижен на {n} из-за низкого {mutations}.",
+  "^\\+ Mutation ranks cannot be reduced below (?<n>\\d+)\\.$": "+ Ранг мутации не может быть ниже {n}.",
+  "^\\+ (?<what>.+?) ranks cannot be reduced below (?<n>\\d+)\\.$": "+ Ранг {what} не может быть ниже {n}."
 }
