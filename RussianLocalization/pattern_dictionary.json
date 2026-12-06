@@ -6145,5 +6145,18 @@
   "^Rolling scales tessellate (?:his|her|their|its|your) husky, slouching form, and motes of [A-Za-z ]+ condensate stipple (?:his|her|their|its|your) swollen chin\\.$": "Чешуя мозаикой покрывает сутулое, хриплое тело, а пылинки конденсата усеивают распухший подбородок.",
   "^(?<name>.+?) and denizen of the Yd Freehold$": "{name}, обитатель Фрихольда Ид",
   "^Recall how (?<name>.+?) wrested the legendary aegis (?<refname>.+?) from the paws of a lowly snapjaw and averred descendency from the Saads of Yish!$": "Вспомните, как {name} вырвал(а) легендарную эгиду {refname} из лап жалкого щелкуна и объявил(а) о своём происхождении от Саадов из Иша!",
-  "^The hot, wet breath of the underearth defossilized the Sky-Bear and apprised us of this truth: (?<name>.+?) is Saad Amus, Saad Amus is (?<name2>.+)\\.$": "Горячее влажное дыхание подземья оживило Небесного Медведя и открыло нам истину: {name} — это Саад Амус, Саад Амус — это {name2}."
+  "^The hot, wet breath of the underearth defossilized the Sky-Bear and apprised us of this truth: (?<name>.+?) is Saad Amus, Saad Amus is (?<name2>.+)\\.$": "Горячее влажное дыхание подземья оживило Небесного Медведя и открыло нам истину: {name} — это Саад Амус, Саад Амус — это {name2}.",
+  "^(?::: )?(?:</color>)*(?:<color=[^>]+>)*(?<who>.+?) have nothing to trade\\.(?:</color>)?$": "У {{case:{who:raw}|gen|auto|sg}} нечего продать.",
+  "^(?::: )?The (?<who>.+?) have nothing to trade\\.(?:</color>)?$": "У {{case:{who:raw}|gen|auto|sg}} нечего продать.",
+  "^\\{\\{y\\|(?<who>.+?) have nothing to trade\\.\\}\\}$": "{{y|У {{case:{who:raw}|gen|auto|sg}} нечего продать.}}",
+  "^Can use (?<mutations>.+?) at (?:level|rank) (?<lvl>[\\d\\-]+)\\. If (?:you|he|she|it|they) already have (?<m2>.+?), it's enhanced by (?<b>[\\d\\-]+) (?:levels?|ranks?)\\.$": "Можно использовать {mutations} на уровне {lvl}. Если она у вас уже есть, эффект усиливается на {b} уровня.",
+  "^Can use (?<mutations>.+?) at (?:level|rank) (?<lvl>[\\d\\-]+)\\.$": "Можно использовать {mutations} на уровне {lvl}.",
+  "^He gulps and shivers tufts off his rime-tarped nostrils\\.$": "Он сглатывает и, вздрагивая, стряхивает клочья с покрытых инеем ноздрей.",
+  "^She gulps and shivers tufts off her rime-tarped nostrils\\.$": "Она сглатывает и, вздрагивая, стряхивает клочья с покрытых инеем ноздрей.",
+  "^It gulps and shivers tufts off its rime-tarped nostrils\\.$": "Оно сглатывает и, вздрагивая, стряхивает клочья с покрытых инеем ноздрей.",
+  "^They gulp and shiver tufts off their rime-tarped nostrils\\.$": "Они сглатывают и, вздрагивая, стряхивают клочья с покрытых инеем ноздрей.",
+  "^{{y|He gulps and shivers tufts off his rime-tarped nostrils\\.$": "{{y|Он сглатывает и, вздрагивая, стряхивает клочья с покрытых инеем ноздрей.",
+  "^{{y|She gulps and shivers tufts off her rime-tarped nostrils\\.$": "{{y|Она сглатывает и, вздрагивая, стряхивает клочья с покрытых инеем ноздрей.",
+  "^{{y|It gulps and shivers tufts off its rime-tarped nostrils\\.$": "{{y|Оно сглатывает и, вздрагивая, стряхивает клочья с покрытых инеем ноздрей.",
+  "^{{y|They gulp and shiver tufts off their rime-tarped nostrils\\.$": "{{y|Они сглатывают и, вздрагивая, стряхивают клочья с покрытых инеем ноздрей."
 }

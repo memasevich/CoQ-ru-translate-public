@@ -17261,6 +17261,81 @@ namespace RussianLocalization
 
 
 
+        /// <summary>
+        /// Перевод названия книги. Для сгенерированных книг (рецепты, кулинария) заголовок
+        /// имеет вид "Метод: Название блюда". Целиком он не совпадает с ключом словаря,
+        /// поэтому переводим части отдельно: метод и название (регистронезависимо).
+        /// </summary>
+        private static bool TryTranslateTitlePart(string part, out string result)
+        {
+            result = null;
+            if (string.IsNullOrWhiteSpace(part)) return false;
+            string p = part.Trim();
+            string hit;
+            if (staticDictionary.TryGetValue(p, out hit) && !string.IsNullOrEmpty(hit) && ContainsCyrillic(hit))
+            {
+                result = hit;
+                return true;
+            }
+            string lower = p.ToLowerInvariant();
+            if (lower != p && staticDictionary.TryGetValue(lower, out hit) && !string.IsNullOrEmpty(hit) && ContainsCyrillic(hit))
+            {
+                result = hit;
+                return true;
+            }
+            string sn = SuperNormalize(p);
+            string orig;
+            if (!string.IsNullOrEmpty(sn) && normalizedKeyDictionary.TryGetValue(sn, out orig) && !string.IsNullOrEmpty(orig))
+            {
+                if (staticDictionary.TryGetValue(orig, out hit) && !string.IsNullOrEmpty(hit) && ContainsCyrillic(hit))
+                {
+                    result = hit;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static string TranslateBookTitle(string title)
+        {
+            if (string.IsNullOrEmpty(title)) return title;
+
+            string whole = Translate(title);
+            bool wholeHasEnglish = false;
+            if (!string.IsNullOrEmpty(whole) && whole != title)
+            {
+                bool hc, he;
+                ScanAlpha(whole, out hc, out he);
+                wholeHasEnglish = he;
+                if (hc && !he) return whole;
+            }
+
+            // "Метод: Имя" — только короткие однострочные заголовки.
+            if (title.IndexOf('\n') >= 0 || title.Length > 200)
+                return (!string.IsNullOrEmpty(whole) && whole != title) ? whole : title;
+            int idx = title.IndexOf(": ", StringComparison.Ordinal);
+            if (idx <= 0 || idx + 2 >= title.Length)
+                return (!string.IsNullOrEmpty(whole) && whole != title) ? whole : title;
+
+            string left = title.Substring(0, idx);
+            string right = title.Substring(idx + 2);
+
+            string ruRight;
+            if (!TryTranslateTitlePart(right, out ruRight))
+                return (!string.IsNullOrEmpty(whole) && whole != title) ? whole : title;
+
+            string ruLeft;
+            if (!TryTranslateTitlePart(left, out ruLeft)) ruLeft = left;
+            string candidate = ruLeft + ": " + ruRight;
+
+            // Если части дали полностью русский заголовок — он лучше частичного цельного.
+            bool cCyr, cEng;
+            ScanAlpha(candidate, out cCyr, out cEng);
+            if (cCyr && !cEng) return candidate;
+            if (wholeHasEnglish) return candidate;
+            return (!string.IsNullOrEmpty(whole) && whole != title) ? whole : candidate;
+        }
+
         public static void BookPage_Constructor_Prefix(ref string Title, ref string Data)
         {
             try
@@ -17269,7 +17344,7 @@ namespace RussianLocalization
 
                 if (!string.IsNullOrEmpty(Title))
                 {
-                    string translatedTitle = Translate(Title);
+                    string translatedTitle = TranslateBookTitle(Title);
                     if (!string.IsNullOrEmpty(translatedTitle)) Title = translatedTitle;
                 }
 
@@ -17346,7 +17421,7 @@ namespace RussianLocalization
 
                 {
 
-                    string translatedTitle = Translate(Title);
+                    string translatedTitle = TranslateBookTitle(Title);
 
                     if (!string.IsNullOrEmpty(translatedTitle)) Title = translatedTitle;
 

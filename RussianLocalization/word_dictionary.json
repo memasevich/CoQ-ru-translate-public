@@ -1,4 +1,4 @@
-﻿{
+{
   " Adjustable": "Регулируемый",
   " blaze": " пламя",
   " bloody": " окровавленный",
@@ -20584,7 +20584,7 @@
   "skittering sentry": "стремительный часовой",
   "skittish": "пугливый",
   "SkrefCorpse": "Skref Corpse",
-  "skulk": "крадущийся",
+  "skulk": "скулк",
   "skulk injector": "инъектор скрытности",
   "skulking": "крадущийся",
   "skulks": "прячется",
@@ -28419,5 +28419,6 @@
   "Jadepuff": "Нефритовик",
   "Azurepuff": "Лазурник",
   "Goldpuff": "Златопух",
-  "Rosepuff": "Розовопух"
+  "Rosepuff": "Розовопух",
+  "Skulk": "Скулк"
 }
