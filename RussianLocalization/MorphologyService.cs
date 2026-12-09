@@ -159,6 +159,37 @@ namespace RussianLocalization
                     }
                 }
 
+                // 2026-12-08: forms_extra.json — формы, вытащенные из основного словаря
+                // (dictionary.json + word_dictionary.json). Заполняет дыры, где лемма
+                // есть, а падежной формы/алиаса не было. Существующие записи не трогаем.
+                string extraPath = Path.Combine(modPath, "forms_extra.json");
+                if (File.Exists(extraPath))
+                {
+                    try
+                    {
+                        if (formsDictionary == null)
+                            formsDictionary = new Dictionary<string, FormsEntry>(StringComparer.OrdinalIgnoreCase);
+                        var extraRoot = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(extraPath, Encoding.UTF8));
+                        int extraAdded = 0;
+                        foreach (var prop in extraRoot.Properties())
+                        {
+                            if (string.IsNullOrEmpty(prop.Name) || formsDictionary.ContainsKey(prop.Name))
+                                continue;
+                            FormsEntry fe = ParseFormsEntry(prop.Value as Newtonsoft.Json.Linq.JObject);
+                            if (fe != null)
+                            {
+                                formsDictionary[prop.Name] = fe;
+                                extraAdded++;
+                            }
+                        }
+                        try { TranslationEngine.LogInfo("[RussianLocalization] MorphologyService loaded " + extraAdded + " extra forms from forms_extra.json."); } catch { }
+                    }
+                    catch (Exception ex)
+                    {
+                        try { TranslationEngine.LogError("[RussianLocalization] MorphologyService failed to load forms_extra.json: " + ex.Message); } catch { }
+                    }
+                }
+
                 Initialized = true;
             }
         }
@@ -235,11 +266,254 @@ namespace RussianLocalization
             return e;
         }
 
+        // Проверка, что слово — известное прилагательное/причастие (не существительное).
+        // Нужна пост-процессу согласования в именах предметов: иначе "плетение"
+        // (существительное) принималось за прилагательное на -ие.
+        public static bool IsKnownAdjective(string word)
+        {
+            if (string.IsNullOrEmpty(word) || formsDictionary == null) return false;
+            FormsEntry e;
+            if (!formsDictionary.TryGetValue(word, out e) || e == null) return false;
+            if (e.Kind == FormsKind.Alias)
+            {
+                FormsEntry target;
+                if (e.RefLemma != null && formsDictionary.TryGetValue(e.RefLemma, out target))
+                    return target != null && target.Kind == FormsKind.Adjective;
+                return false;
+            }
+            return e.Kind == FormsKind.Adjective;
+        }
+
         private static string GetForm(string[] forms, int idx)
         {
             if (forms == null || idx < 0 || idx >= forms.Length) return null;
             string v = forms[idx];
             return string.IsNullOrEmpty(v) ? null : v;
+        }
+
+        // ===== Согласование числительных (2026-12-07) =====
+        // Динамические строки игры собираются из числа и словарной формы:
+        //   "Releases gas for 4 rounds" -> "Выпускает газ на 4 раунды"
+        //   "1 parasangs ..."           -> "в 1 парасангах ..."
+        //   "32 drams"                  -> "32 драм"
+        // Здесь число и следующее за ним существительное согласуются по русским правилам.
+        // Действуем только там, где форма однозначно неверна (им./вин. падеж), чтобы не
+        // ломать правильные родительные контексты ("в течение 3 раундов", "более 2 раундов").
+        private static readonly Regex NumeralNounRegex = new Regex(
+            @"(?<![\p{L}\d-])(\d{1,5})((?:\s+|&[a-zA-Z]|<color=[^>]*>|</color>|\}\}|\{\{[^{}]*?\|)+)([А-Яа-яЁё][А-Яа-яЁё\-]{1,})",
+            RegexOptions.Compiled);
+
+        private static readonly Regex OnAbbrevRegex = new Regex(@"(\}\}|\d)ОН(?![а-яёА-ЯЁ])", RegexOptions.Compiled);
+
+        private static readonly Regex BlizheRegex = new Regex(
+            @"(?<![а-яёА-ЯЁ])ближем(?![а-яёА-ЯЁ])",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        // Названия характеристик в требованиях навыков ("15 Интеллект") — это подписи,
+        // а не счётные существительные; числительное их не склоняет.
+        private static readonly HashSet<string> NumeralSkipNouns = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "интеллект", "сила", "ловкость", "стойкость", "воля", "эго",
+            "скорость", "быстрота", "броня", "уклонение", "мастерство", "уровень"
+        };
+
+        // A duration marker gives us grammatical context; never apply this to genitive
+        // phrases such as "в течение 3 раундов" or to dice notation such as 6d6.
+        private static readonly Regex DurationCountRegex = new Regex(
+            @"(?<lead>(?<![\p{L}])(?:на|длится|продлится|(?:время\s+)?перезарядки:|перезарядка:?)\s+)" +
+            @"(?<count>[0-9]{1,9}(?:[ \u00A0\u202F][0-9]{3})*(?:[.,][0-9]{1,3})?(?:[ \u00A0\u202F]*[–—-][ \u00A0\u202F]*[0-9]{1,9}(?:[.,][0-9]{1,3})?)?)" +
+            @"(?<space>[ \u00A0\u202F]+)(?<unit>раунд(?:а|ов|ы)?|ход(?:а|ов|ы)?|клетк(?:у|и|а)|клеток)(?![\p{L}0-9])",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static string FixDurationCount(Match m)
+        {
+            string count = m.Groups["count"].Value;
+            int range = count.LastIndexOfAny(new[] {'-', '–', '—'});
+            string last = range < 0 ? count : count.Substring(range + 1);
+            string unit = m.Groups["unit"].Value;
+            string[] forms;
+            if (unit.StartsWith("раунд", StringComparison.OrdinalIgnoreCase))
+                forms = new[] { "раунд", "раунда", "раундов" };
+            else if (unit.StartsWith("ход", StringComparison.OrdinalIgnoreCase))
+                forms = new[] { "ход", "хода", "ходов" };
+            else
+                forms = new[] { "клетку", "клетки", "клеток" };
+            // The cooldown label heads a nominative phrase, unlike «на одну клетку».
+            if (forms[0] == "клетку" && m.Groups["lead"].Value.IndexOf("перезарядк", StringComparison.OrdinalIgnoreCase) >= 0)
+                return m.Value;
+            int index;
+            if (last.IndexOf(',') >= 0 || last.IndexOf('.') >= 0) index = 1;
+            else
+            {
+                last = last.Trim().Replace(" ", "").Replace("\u00A0", "").Replace("\u202F", "");
+                long value;
+                if (!long.TryParse(last, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out value))
+                    return m.Value;
+                long lastTwo = value % 100;
+                long lastDigit = value % 10;
+                index = lastTwo >= 11 && lastTwo <= 14 ? 2 : lastDigit == 1 ? 0 : lastDigit >= 2 && lastDigit <= 4 ? 1 : 2;
+            }
+            string inflected = forms[index];
+            if (char.IsUpper(unit[0])) inflected = char.ToUpperInvariant(inflected[0]) + inflected.Substring(1);
+            return m.Groups["lead"].Value + count + m.Groups["space"].Value + inflected;
+        }
+
+        public static string TranslateFlightCaption(string command, string caption, bool enabled)
+        {
+            if (!enabled || !string.Equals(command, "CommandFlyToggle", StringComparison.Ordinal)) return caption;
+            if (string.Equals(caption, "Fly", StringComparison.OrdinalIgnoreCase)) return "Взлететь";
+            if (string.Equals(caption, "Stop flying", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(caption, "Land", StringComparison.OrdinalIgnoreCase)) return "Приземлиться";
+            return caption;
+        }
+
+        // Some normalized dictionary hits already supply the closing punctuation.
+        // Remove a repeated tail only when it is demonstrably an unmatched close.
+        public static string FixDuplicatedClosingSentence(string source, string translated)
+        {
+            if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(translated)) return translated;
+            int end = translated.Length;
+            while (end > 0 && char.IsWhiteSpace(translated[end - 1])) end--;
+            if (end < 4 || translated[end - 4] != ')' || translated[end - 3] != '.' ||
+                translated[end - 2] != ')' || translated[end - 1] != '.' ||
+                !source.TrimEnd().EndsWith(").", StringComparison.Ordinal)) return translated;
+            if (RoundBracketBalance(source) != 0 || RoundBracketBalance(translated) != -1) return translated;
+            return translated.Remove(end - 2, 2);
+        }
+
+        private static int RoundBracketBalance(string text)
+        {
+            int balance = 0;
+            foreach (char ch in text)
+            {
+                if (ch == '(') balance++;
+                if (ch == ')') balance--;
+            }
+            return balance;
+        }
+
+        public static string FixNumeralAgreement(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            try
+            {
+                bool hasDigit = false;
+                for (int i = 0; i < text.Length; i++)
+                {
+                    if (char.IsDigit(text[i])) { hasDigit = true; break; }
+                }
+                if (!hasDigit) return text;
+
+                if (formsDictionary != null)
+                    text = NumeralNounRegex.Replace(text, FixNumeralMatch);
+
+                text = DurationCountRegex.Replace(text, FixDurationCount);
+
+                // "50ОН" -> "50 ОН" (стоимость навыка в дереве навыков).
+                text = OnAbbrevRegex.Replace(text, "$1 ОН");
+
+                // Сгенерированная парадигма "ближий" даёт просторечное "ближем";
+                // в игре это "в ближнем бою" (штраф к попаданию у Спринта).
+                text = BlizheRegex.Replace(text, m => m.Value[0] == 'Б' ? "Ближнем" : "ближнем");
+                return text;
+            }
+            catch
+            {
+                return text;
+            }
+        }
+
+        private static string FixNumeralMatch(Match m)
+        {
+            string numStr = m.Groups[1].Value;
+            string separator = m.Groups[2].Value;
+            string word = m.Groups[3].Value;
+            string fixedWord = TryFixNumeralWord(numStr, word);
+            return fixedWord == null ? m.Value : numStr + separator + fixedWord;
+        }
+
+        private static string TryFixNumeralWord(string numStr, string word)
+        {
+            int num;
+            if (!int.TryParse(numStr, out num)) return null;
+
+            // Аббревиатуры и сокращения (ОН, кг, СП) не склоняем.
+            bool allUpper = true;
+            for (int i = 0; i < word.Length; i++)
+            {
+                if (char.IsLetter(word[i]) && !char.IsUpper(word[i])) { allUpper = false; break; }
+            }
+            if (allUpper) return null;
+            if (NumeralSkipNouns.Contains(word)) return null;
+
+            FormsEntry fe;
+            if (!formsDictionary.TryGetValue(word, out fe) || fe == null) return null;
+            if (fe.Kind == FormsKind.Alias)
+            {
+                FormsEntry target;
+                if (string.IsNullOrEmpty(fe.RefLemma) || !formsDictionary.TryGetValue(fe.RefLemma, out target) || target == null)
+                    return null;
+                fe = target;
+            }
+            if (fe.Kind != FormsKind.Noun || fe.Sg == null || fe.Pl == null) return null;
+
+            int caseIdx = -1;
+            bool matchedSg = false;
+            for (int i = 0; i < 6; i++)
+            {
+                if (fe.Sg.Length > i && string.Equals(fe.Sg[i], word, StringComparison.OrdinalIgnoreCase))
+                {
+                    caseIdx = i; matchedSg = true; break;
+                }
+            }
+            if (caseIdx < 0)
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    if (fe.Pl.Length > i && string.Equals(fe.Pl[i], word, StringComparison.OrdinalIgnoreCase))
+                    {
+                        caseIdx = i; matchedSg = false; break;
+                    }
+                }
+            }
+            if (caseIdx < 0) return null;
+
+            // Ловушка сгенерированного словаря: "раундов" есть как отдельное
+            // существительное женского рода (фамилия), поэтому "10 раундов"
+            // превращалось в "10 раундовых". Формы на -ов в им.п. у женского рода —
+            // почти всегда фамилии; для счётных слов их не трогаем.
+            if (matchedSg && caseIdx == 0 && fe.Gender == "fem" &&
+                word.EndsWith("ов", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            bool nomOrAcc = caseIdx == (int)MorphCase.Nom || caseIdx == (int)MorphCase.Acc;
+            int n2 = num % 100;
+            int n1 = num % 10;
+            string result = null;
+
+            if (n1 == 1 && n2 != 11)
+            {
+                // "1 парасангах" -> "1 парасанге"; единственное число, тот же падеж.
+                if (!matchedSg)
+                    result = GetForm(fe.Sg, caseIdx);
+            }
+            else if (n1 >= 2 && n1 <= 4 && (n2 < 12 || n2 > 14))
+            {
+                // 2-4: именительный/винительный -> родительный ед.ч. ("4 раунда").
+                if (nomOrAcc)
+                    result = GetForm(fe.Sg, (int)MorphCase.Gen);
+            }
+            else
+            {
+                // 5+, 0, 11-14: именительный/винительный -> родительный мн.ч. ("32 драмов").
+                if (nomOrAcc)
+                    result = GetForm(fe.Pl, (int)MorphCase.Gen);
+            }
+
+            if (string.IsNullOrEmpty(result)) return null;
+            if (char.IsUpper(word[0]) && !char.IsUpper(result[0]))
+                result = char.ToUpper(result[0]) + result.Substring(1);
+            return result;
         }
 
         // Склонение существительного по сгенерированной парадигме.
