@@ -1,7 +1,7 @@
 {
   "WorkshopId": 3728849656,
-  "Title": "Русификатор 1.0.26 by memasevich",
-  "Description": "[h2]Русификатор Caves of Qud — v1.0.26 (Diaspora)[/h2]\n\nПолный русский перевод Caves of Qud: интерфейс, предметы, существа, диалоги, задания, книги, мутации и способности. Версия 1.0.26 поддерживает DLC Diaspora и игру 2.0.213.x.\n\n[b]Что нового в 1.0.26:[/b]\n[list]\n[*] Совместимость с DLC Diaspora: мод загружается и работает вместе с DLC.\n[*] Исправлены поломки API 2.0.213 (генотипы, подтипы, мутации).\n[*] Переведены новые DLC-генотипы, виды животных и растений, мутации и способности.\n[*] Согласование числительных, имён предметов и названий.\n[/list]\n\n[b]Установка:[/b] Steam Workshop — подпишитесь. В игре включите [b]Модификации[/b] и выберите [code]RussianLocalization[/code].\n\n[b]GitHub:[/b] [url=https://github.com/memasevich/CoQ-ru-translate-public]memasevich/CoQ-ru-translate-public[/url]\n[i]Спасибо за игру и поддержку![/i]",
+  "Title": "Русификатор 1.0.27 by memasevich",
+  "Description": "[h2]Русификатор Caves of Qud — v1.0.27 (Diaspora)[/h2]\n\nПолный русский перевод Caves of Qud: интерфейс, предметы, существа, диалоги, задания, книги, мутации и способности. Версия 1.0.27 поддерживает DLC Diaspora и игру 2.0.213.x.\n\n[b]Что нового в 1.0.27:[/b]\n[list]\n[*] Совместимость с DLC Diaspora: мод загружается и работает вместе с DLC.\n[*] Исправлены поломки API 2.0.213 (генотипы, подтипы, мутации).\n[*] Переведены новые DLC-генотипы, виды животных и растений, мутации и способности.\n[*] Согласование числительных, имён предметов и названий.\n[/list]\n\n[b]Установка:[/b] Steam Workshop — подпишитесь. В игре включите [b]Модификации[/b] и выберите [code]RussianLocalization[/code].\n\n[b]GitHub:[/b] [url=https://github.com/memasevich/CoQ-ru-translate-public]memasevich/CoQ-ru-translate-public[/url]\n[i]Спасибо за игру и поддержку![/i]",
   "Tags": "Translation, Russian",
   "Visibility": "0",
   "ImagePath": "preview.png"
