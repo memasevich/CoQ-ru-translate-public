@@ -2427,6 +2427,36 @@ namespace RussianLocalization
 
                     BuildTemplateDictionary();
 
+                    // 2026-12-11: DLC-строки лежат отдельно и подключаются только при наличии
+                    // Diaspora. Без DLC основной словарь остаётся базовым и ничего не ломает.
+                    try
+                    {
+                        if (DiasporaSupport.HasDiaspora())
+                        {
+                            string dlcDictPath = Path.Combine(modPath, "dlc_dictionary.json");
+                            if (File.Exists(dlcDictPath))
+                            {
+                                var dlcDict = JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                                    File.ReadAllText(dlcDictPath, Encoding.UTF8));
+                                if (dlcDict != null)
+                                {
+                                    int n = 0;
+                                    foreach (var kv in dlcDict)
+                                    {
+                                        if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
+                                        staticDictionary[kv.Key.Trim()] = kv.Value;
+                                        n++;
+                                    }
+                                    LogInfo("[RussianLocalization] DLC dictionary merged: " + n + " entries.");
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception exDlc)
+                    {
+                        LogError("[RussianLocalization] DLC dictionary merge failed: " + exDlc.Message);
+                    }
+
                     
 
                     // Генерируем имя файла лога с датой
@@ -28363,5 +28393,6 @@ namespace RussianLocalization
 
 
 }
+
 
 
