@@ -18772,7 +18772,9 @@ namespace RussianLocalization
                     "{{C|О процедурной генерации и тонкостях перевода:}}\n" +
                     "{{Y|Я перерыл весь движок вдоль и поперёк, но закрыть процедурный текст на все 100% технически невозможно: часть слов и генераторов зашита глубоко в ядро логики игры и марковские цепи, а писать под каждый единичный обрывок отдельный regex-паттерн нерационально. При этом все сюжетные линии, 52 лорные книги разработчиков, трактаты Баратрума, стихи, дневники, свитки и фрески переведены полностью.}}\n\n" +
                     "{{C|Статус DLC Diaspora (1.0.23):}}\n" +
-                    "{{Y|Вся отображаемая статика DLC переведена: происхождения Wilds, новые мутации и их описания, предметы, способности, существа, книги, диалоги и вступления. Отдельно переведены имена способностей в нижней панели и подписи переключателей. Автоматический аудит по файлам DLC не находит ни одной непереведённой строки — остались только технические идентификаторы, которые переводить нельзя.}}\n\n" +
+                    (DlcDetector.HasDiaspora()
+                        ? "{{Y|DLC Diaspora обнаружен. Вся отображаемая статика DLC переведена: происхождения Wilds, новые мутации и их описания, предметы, способности, существа, книги, диалоги и вступления. Отдельно переведены имена способностей в нижней панели и подписи переключателей. Автоматический аудит по файлам DLC не находит ни одной непереведённой строки — остались только технические идентификаторы, которые переводить нельзя.}}\n\n"
+                        : "{{Y|DLC Diaspora не обнаружен — мод работает с базовой игрой. Если вы установите Diaspora, русификатор подхватит его автоматически: перезапуск и переустановка не нужны.}}\n\n") +
                     "{{C|Как помочь проекту:}}\n" +
                     "{{Y|Если вы увидели непереведённый текст в описании или ошибку — присылайте логи (инструкция в описании мода), либо открывайте Issue и Pull Request на нашем}} {{C|GitHub}}{{Y|. Вместе мы закроем перевод по максимуму!}}\n\n" +
                     "{{Y|А если русификатор вам нравится — не поленитесь поставить лайк и добавить в избранное в}} {{C|Steam Workshop}}{{Y|! Это здорово помогает продвигать мод в топ и развивать наше русскоязычное сообщество.}}\n\n" +
@@ -27820,31 +27822,84 @@ namespace RussianLocalization
     // литерал "<description>" (fallback BaseMutation.GetDescription()).
     // Восстанавливаем их сразу после каждого сброса кэшей.
     [XRL.HasModSensitiveStaticCache]
-    public static class ExternalTemplateRestoreHook
+    // 2.0.213.28: API снова изменился (ModManager.AfterModSensitiveReset, XmlDataHelper.Strict,
+    // HandleNodes(...) и namespace TemplateFactory стали недоступны на этапе компиляции).
+    // Поэтому весь доступ — только через рефлексию: мод компилируется на любой 2.0.213.x,
+    // а если API нет — восстановление шаблонов просто тихо пропускается.
+    // 2.0.213.28: определяем наличие DLC Diaspora только через рефлексию —
+    // мод должен одинаково работать и с DLC, и без него.
+    public static class DlcDetector
     {
-        [XRL.ModSensitiveCacheInit]
-        public static void Init()
+        private static bool? _diaspora;
+
+        public static bool HasDiaspora()
         {
-            ExternalTemplateRestore.Subscribe();
+            if (_diaspora.HasValue) return _diaspora.Value;
+            bool found = false;
+            try
+            {
+                var f = typeof(XRL.ModManager).GetField("ActiveMods",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                var seq = f != null ? f.GetValue(null) as System.Collections.IEnumerable : null;
+                if (seq != null)
+                {
+                    foreach (var mod in seq)
+                    {
+                        if (mod == null) continue;
+                        var t = mod.GetType();
+                        foreach (var member in new[] { "ID", "Name", "FolderName", "Title" })
+                        {
+                            string v = null;
+                            try
+                            {
+                                var p = t.GetProperty(member, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                                if (p != null) v = p.GetValue(mod) as string;
+                                else
+                                {
+                                    var fl = t.GetField(member, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                                    if (fl != null) v = fl.GetValue(mod) as string;
+                                }
+                            }
+                            catch { }
+                            if (!string.IsNullOrEmpty(v) && v.IndexOf("Diaspora", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (found) break;
+                    }
+                }
+            }
+            catch { }
+            _diaspora = found;
+            return found;
         }
     }
 
     public static class ExternalTemplateRestore
     {
         private static bool _busy;
+        private static bool _subscribed;
         private static int _count;
+        private static System.Reflection.MethodInfo _loadTemplate;
 
         public static void Subscribe()
         {
+            if (_subscribed) return;
+            _subscribed = true;
             try
             {
-                XRL.ModManager.AfterModSensitiveReset -= Restore;
-                XRL.ModManager.AfterModSensitiveReset += Restore;
+                var ev = typeof(XRL.ModManager).GetEvent("AfterModSensitiveReset",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (ev == null) return;
+                var handler = typeof(ExternalTemplateRestore).GetMethod("Restore",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (handler == null) return;
+                var del = System.Delegate.CreateDelegate(ev.EventHandlerType, handler);
+                ev.AddEventHandler(null, del);
             }
-            catch (Exception ex)
-            {
-                UnityEngine.Debug.LogWarning("[RussianLocalization] Template restore subscribe failed: " + ex.Message);
-            }
+            catch { /* старые/новые версии без события */ }
         }
 
         public static void Restore()
@@ -27854,93 +27909,107 @@ namespace RussianLocalization
             _count = 0;
             try
             {
-                RestoreRoot("mutations");
-                RestoreRoot("activatedabilities");
-                UnityEngine.Debug.Log("[RussianLocalization] External templates restored: " + _count);
+                RestoreRoot("mutations", "mutation");
+                RestoreRoot("activatedabilities", "ability");
+                if (_count > 0)
+                    UnityEngine.Debug.Log("[RussianLocalization] External templates restored: " + _count);
             }
             catch (Exception ex)
             {
-                UnityEngine.Debug.LogError("[RussianLocalization] External template restore failed: " + ex.Message);
+                UnityEngine.Debug.LogWarning("[RussianLocalization] External template restore: " + ex.Message);
             }
-            finally
-            {
-                _busy = false;
-            }
+            finally { _busy = false; }
         }
 
-        private static void RestoreRoot(string root)
+        private static System.Reflection.MethodInfo LoadTemplateMethod()
         {
-            foreach (XRL.XmlDataHelper xml in XRL.DataManager.YieldXMLStreamsWithRoot(root))
+            if (_loadTemplate != null) return _loadTemplate;
+            try
             {
-                try
+                foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
                 {
-                    xml.Strict = false;
-                    xml.HandleNodes(null, "*", WalkMutationOrAbility);
-                }
-                catch (Exception ex)
-                {
-                    UnityEngine.Debug.LogWarning("[RussianLocalization] Template restore (" + root + "): " + ex.Message);
-                }
-            }
-        }
-
-        private static void WalkMutationOrAbility(XRL.XmlDataHelper xml)
-        {
-            string name = xml.Name;
-            if (name == "mutation")
-            {
-                RegisterMutation(xml);
-                return;
-            }
-            if (name == "ability")
-            {
-                string command = xml.GetAttribute("Command");
-                if (!string.IsNullOrEmpty(command))
-                {
-                    xml.HandleNodes(new Dictionary<string, Action<XRL.XmlDataHelper>>
+                    System.Type[] types;
+                    try { types = asm.GetTypes(); }
+                    catch (System.Reflection.ReflectionTypeLoadException e) { types = e.Types; }
+                    catch { continue; }
+                    foreach (var t in types)
                     {
-                        { "description", x =>
+                        if (t == null || t.Name != "TemplateFactory") continue;
+                        var mi = t.GetMethod("LoadTemplateFromExternal",
+                            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                        if (mi == null) continue;
+                        var ps = mi.GetParameters();
+                        if (ps.Length != 2 || ps[0].ParameterType != typeof(string)) continue;
+                        _loadTemplate = mi;
+                        return mi;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static void RestoreRoot(string root, string element)
+        {
+            var mi = LoadTemplateMethod();
+            if (mi == null) return;
+            try
+            {
+                var dm = typeof(XRL.DataManager);
+                var yield = dm.GetMethod("YieldXMLStreamsWithRoot",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (yield == null) return;
+                var seq = yield.Invoke(null, new object[] { root }) as System.Collections.IEnumerable;
+                if (seq == null) return;
+                foreach (var stream in seq)
+                {
+                    var xml = stream as XRL.XmlDataHelper;
+                    if (xml == null) continue;
+                    RestoreStream(xml, element, mi);
+                }
+            }
+            catch { }
+        }
+
+        private static void RestoreStream(XRL.XmlDataHelper xml, string element, System.Reflection.MethodInfo mi)
+        {
+            try
+            {
+                string current = null;
+                while (xml.Read())
+                {
+                    if (xml.NodeType == System.Xml.XmlNodeType.Element)
+                    {
+                        if (xml.Name == element)
+                        {
+                            current = element == "ability" ? xml.GetAttribute("Command") : xml.GetAttribute("Name");
+                        }
+                        else if (!string.IsNullOrEmpty(current) &&
+                                 (xml.Name == "description" || xml.Name == "leveltext"))
+                        {
+                            string id;
+                            if (element == "ability")
+                                id = "ActivatedAbility." + current;
+                            else
+                                id = "Mutation." + current + (xml.Name == "leveltext" ? ".LevelText" : ".Description");
+                            try
                             {
-                                XRL.Templates.TemplateFactory.LoadTemplateFromExternal("ActivatedAbility." + command, x);
+                                mi.Invoke(null, new object[] { id, xml });
                                 _count++;
                             }
+                            catch { }
                         }
-                    });
-                    return;
-                }
-            }
-            xml.HandleNodes(null, "*", WalkMutationOrAbility);
-        }
-
-        private static void RegisterMutation(XRL.XmlDataHelper xml)
-        {
-            string name = xml.GetAttribute("Name");
-            if (string.IsNullOrEmpty(name))
-            {
-                xml.HandleNodes(null);
-                return;
-            }
-            xml.HandleNodes(new Dictionary<string, Action<XRL.XmlDataHelper>>
-            {
-                { "description", x =>
-                    {
-                        XRL.Templates.TemplateFactory.LoadTemplateFromExternal("Mutation." + name + ".Description", x);
-                        _count++;
                     }
-                },
-                { "leveltext", x =>
+                    else if (xml.NodeType == System.Xml.XmlNodeType.EndElement && xml.Name == element)
                     {
-                        XRL.Templates.TemplateFactory.LoadTemplateFromExternal("Mutation." + name + ".LevelText", x);
-                        _count++;
+                        current = null;
                     }
                 }
-            });
+            }
+            catch { }
         }
     }
 
-    // 2026-12-11: оффлайн-прогон строк через движок перевода — без игры.
-    // В папку мода кладём selftest_input.json (массив строк или {"strings":[...]}),
-    // запускаем игру — рядом появляется selftest_output.json с переводами и диагностикой.
     public static class TranslationSelfTest
     {
         private static readonly System.Text.RegularExpressions.Regex TokenRx =
