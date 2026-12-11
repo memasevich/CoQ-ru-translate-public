@@ -1,7 +1,7 @@
 {
     "Name": "Caves of Qud Russian Localization",
     "Author": "Memasevich",
-    "Version": "1.0.27",
+    "Version": "1.0.28",
     "GameVersion": "2.0.4",
-    "Description": "Русификатор Caves of Qud. 1.0.27: полный базовый словарь без дыр; dlc_dictionary.json — дополнительный оверлей для Diaspora."
+    "Description": "Русификатор Caves of Qud. 1.0.28: база = словари 1.0.21; все DLC-строки в dlc_*.json, подключаются только с Diaspora."
 }

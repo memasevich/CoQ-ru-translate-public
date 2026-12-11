@@ -2447,6 +2447,39 @@ namespace RussianLocalization
                                         staticDictionary[kv.Key.Trim()] = kv.Value;
                                         n++;
                                     }
+                                    // DLC-слова и паттерны — тоже только при Diaspora.
+                                    string dlcWordPath = Path.Combine(modPath, "dlc_word_dictionary.json");
+                                    if (File.Exists(dlcWordPath))
+                                    {
+                                        var dw = JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                                            File.ReadAllText(dlcWordPath, Encoding.UTF8));
+                                        if (dw != null)
+                                            foreach (var kv in dw)
+                                                if (!string.IsNullOrEmpty(kv.Key) && kv.Value != null)
+                                                    wordDictionary[kv.Key.Trim()] = kv.Value;
+                                    }
+                                    string dlcPatternPath = Path.Combine(modPath, "dlc_pattern_dictionary.json");
+                                    if (File.Exists(dlcPatternPath))
+                                    {
+                                        var dp = JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                                            File.ReadAllText(dlcPatternPath, Encoding.UTF8));
+                                        if (dp != null)
+                                        {
+                                            foreach (var kv in dp)
+                                            {
+                                                if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
+                                                try
+                                                {
+                                                    patternDictionary.Add(new KeyValuePair<System.Text.RegularExpressions.Regex, string>(
+                                                        new System.Text.RegularExpressions.Regex(kv.Key,
+                                                            System.Text.RegularExpressions.RegexOptions.Compiled),
+                                                        kv.Value));
+                                                }
+                                                catch { }
+                                            }
+                                        }
+                                    }
+                                    BuildTemplateDictionary();
                                     LogInfo("[RussianLocalization] DLC dictionary merged: " + n + " entries.");
                                 }
                             }
