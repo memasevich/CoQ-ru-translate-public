@@ -2697,6 +2697,7 @@ namespace RussianLocalization
                     if (!DIAG_DISABLE_GAMETEXT_HOOK) { try { PatchGameText(); } catch (Exception exG) { LogError("[RussianLocalization] PatchGameText dispatch error: " + exG.ToString()); } }
                     try { PatchWelcomeWindow(); } catch (Exception exW) { LogError("[RussianLocalization] PatchWelcomeWindow dispatch error: " + exW.ToString()); }
                     try { PatchOpeningStory(); } catch (Exception exOS) { LogError("[RussianLocalization] PatchOpeningStory dispatch error: " + exOS.ToString()); }
+                    try { PatchAbilityNames(); } catch (Exception exAN) { LogError("[RussianLocalization] PatchAbilityNames dispatch error: " + exAN.ToString()); }
                     try { PatchHistoryAPI(); } catch (Exception exH) { LogError("[RussianLocalization] PatchHistoryAPI dispatch error: " + exH.ToString()); }
                     try { PatchHistoryExpandQuery(); } catch (Exception exHQ) { LogError("[RussianLocalization] PatchHistoryExpandQuery dispatch error: " + exHQ.ToString()); }
                     try { MutationFactory_Patch.TranslateMutations(); } catch { }
@@ -18262,6 +18263,48 @@ namespace RussianLocalization
         // 2026-12-11: OpeningStory.Display(string Text) — последняя воронка перед Popup.Show.
         // Игра собирает вступление из АНГЛИЙСКОГО шаблона, подставляя $day/$month/village,
         // поэтому обычные хуки его не видят. Ловим готовый текст здесь.
+        // 2026-12-11: имена активируемых способностей (нижняя панель: Sprint, Charge,
+        // Freezing Ray, Take Root...). AddAbility получает готовое английское имя
+        // и кладёт его в ActivatedAbilityEntry.DisplayName — переводим на входе.
+        public static void PatchAbilityNames()
+        {
+            try
+            {
+                var t = typeof(XRL.World.Parts.ActivatedAbilities);
+                var prefix = typeof(TranslationEngine).GetMethod("AddAbility_Prefix",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (prefix == null) return;
+
+                int patched = 0;
+                foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
+                {
+                    if (m.Name != "AddAbility" || m.IsGenericMethodDefinition) continue;
+                    var ps = m.GetParameters();
+                    if (ps.Length == 0 || ps[0].Name != "Name" || ps[0].ParameterType != typeof(string)) continue;
+                    var harmony = new Harmony("com.russianlocalization.abilitynames." + patched);
+                    harmony.Patch(m, prefix: new HarmonyMethod(prefix));
+                    patched++;
+                }
+                LogInfo("[RussianLocalization] Patched ActivatedAbilities.AddAbility: " + patched);
+            }
+            catch (Exception ex)
+            {
+                LogError("[RussianLocalization] PatchAbilityNames error: " + ex.Message);
+            }
+        }
+
+        public static void AddAbility_Prefix(ref string Name)
+        {
+            try
+            {
+                if (!Initialized || !IsEnabled || string.IsNullOrEmpty(Name)) return;
+                string tr = Translate(Name);
+                if (!string.IsNullOrEmpty(tr) && ContainsCyrillic(tr) && tr != Name)
+                    Name = tr;
+            }
+            catch { }
+        }
+
         public static void PatchOpeningStory()
         {
             try

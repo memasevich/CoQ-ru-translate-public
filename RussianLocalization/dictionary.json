@@ -167676,5 +167676,8 @@
  "{{R|Your health has dropped below {{C|=threshold=%}}!}} Do you want to stop travelling?": "{{R|Ваше здоровье упало ниже {{C|=threshold=%}}!}} Хотите прекратить путешествие?",
  "▶{{R|Your health has dropped below {{C|=threshold=%}}!}} Do you want to stop travelling?": "▶{{R|Ваше здоровье упало ниже {{C|=threshold=%}}!}} Хотите прекратить путешествие?",
  "{{R|Your health has dropped below {{C|=threshold=%}}!}}": "{{R|Ваше здоровье упало ниже {{C|=threshold=%}}!}}",
- "▶{{R|Your health has dropped below {{C|=threshold=%}}!}}": "▶{{R|Ваше здоровье упало ниже {{C|=threshold=%}}!}}"
+ "▶{{R|Your health has dropped below {{C|=threshold=%}}!}}": "▶{{R|Ваше здоровье упало ниже {{C|=threshold=%}}!}}",
+ "Take Root": "Укорениться",
+ "Bask": "Греться",
+ "Emit Fragrance": "Испускать аромат"
 }
