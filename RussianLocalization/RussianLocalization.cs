@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 
 
@@ -2427,6 +2427,69 @@ namespace RussianLocalization
 
                     BuildTemplateDictionary();
 
+                    // 2026-12-11: DLC-строки лежат отдельно и подключаются только при наличии
+                    // Diaspora. Без DLC основной словарь остаётся базовым и ничего не ломает.
+                    try
+                    {
+                        if (DiasporaSupport.HasDiaspora())
+                        {
+                            string dlcDictPath = Path.Combine(modPath, "dlc_dictionary.json");
+                            if (File.Exists(dlcDictPath))
+                            {
+                                var dlcDict = JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                                    File.ReadAllText(dlcDictPath, Encoding.UTF8));
+                                if (dlcDict != null)
+                                {
+                                    int n = 0;
+                                    foreach (var kv in dlcDict)
+                                    {
+                                        if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
+                                        staticDictionary[kv.Key.Trim()] = kv.Value;
+                                        n++;
+                                    }
+                                    // DLC-слова и паттерны — тоже только при Diaspora.
+                                    string dlcWordPath = Path.Combine(modPath, "dlc_word_dictionary.json");
+                                    if (File.Exists(dlcWordPath))
+                                    {
+                                        var dw = JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                                            File.ReadAllText(dlcWordPath, Encoding.UTF8));
+                                        if (dw != null)
+                                            foreach (var kv in dw)
+                                                if (!string.IsNullOrEmpty(kv.Key) && kv.Value != null)
+                                                    wordDictionary[kv.Key.Trim()] = kv.Value;
+                                    }
+                                    string dlcPatternPath = Path.Combine(modPath, "dlc_pattern_dictionary.json");
+                                    if (File.Exists(dlcPatternPath))
+                                    {
+                                        var dp = JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                                            File.ReadAllText(dlcPatternPath, Encoding.UTF8));
+                                        if (dp != null)
+                                        {
+                                            foreach (var kv in dp)
+                                            {
+                                                if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
+                                                try
+                                                {
+                                                    patternDictionary.Add(new KeyValuePair<System.Text.RegularExpressions.Regex, string>(
+                                                        new System.Text.RegularExpressions.Regex(kv.Key,
+                                                            System.Text.RegularExpressions.RegexOptions.Compiled),
+                                                        kv.Value));
+                                                }
+                                                catch { }
+                                            }
+                                        }
+                                    }
+                                    BuildTemplateDictionary();
+                                    LogInfo("[RussianLocalization] DLC dictionary merged: " + n + " entries.");
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception exDlc)
+                    {
+                        LogError("[RussianLocalization] DLC dictionary merge failed: " + exDlc.Message);
+                    }
+
                     
 
                     // Генерируем имя файла лога с датой
@@ -2447,6 +2510,25 @@ namespace RussianLocalization
                     LogInfo("[RussianLocalization] Markupless key index: " + markuplessKeyDictionary.Count);
 
                     LogInfo("[RussianLocalization] Initialized successfully. Loaded " + staticDictionary.Count + " phrases, " + wordDictionary.Count + " words, " + patternDictionary.Count + " patterns, and " + factionCases.Count + " faction case entries.");
+
+                    try
+                    {
+                        ExternalTemplateRestore.Subscribe();
+                        ExternalTemplateRestore.Restore();
+                    }
+                    catch (Exception exTpl)
+                    {
+                        LogError("[RussianLocalization] External template restore init failed: " + exTpl.Message);
+                    }
+
+                    try
+                    {
+                        TranslationSelfTest.RunIfRequested();
+                    }
+                    catch (Exception exSelf)
+                    {
+                        LogError("[RussianLocalization] SELFTEST init failed: " + exSelf.Message);
+                    }
 
 
 
@@ -2653,6 +2735,10 @@ namespace RussianLocalization
                     // на строки, иначе перенос считается по английской ширине (см. PatchBookUI).
 
                     try { PatchBookUI(); } catch (Exception exB) { LogError("[RussianLocalization] PatchBookUI dispatch error: " + exB.ToString()); }
+                    try { PatchQuestWeddingText(); } catch (Exception exWedding) { LogInfo("[RussianLocalization] Optional wedding text unavailable: " + exWedding.Message); }
+                    try { PatchQuestJournalPronouns(); } catch (Exception exJournal) { LogInfo("[RussianLocalization] Optional quest journal pronouns unavailable: " + exJournal.Message); }
+                    try { PatchMutationDefectBadge(); } catch (Exception exBadge) { LogInfo("[RussianLocalization] Optional mutation badges unavailable: " + exBadge.Message); }
+                    try { Patches.FlightAbilityLabels.Apply(); } catch (Exception exFlight) { LogInfo("[RussianLocalization] Optional flight UI labels unavailable: " + exFlight.Message); }
 
                     try { PatchNamingTemplates(); } catch (Exception exN) { LogError("[RussianLocalization] PatchNamingTemplates dispatch error: " + exN.ToString()); }
 
@@ -2673,7 +2759,10 @@ namespace RussianLocalization
 
                     if (!DIAG_DISABLE_GAMETEXT_HOOK) { try { PatchGameText(); } catch (Exception exG) { LogError("[RussianLocalization] PatchGameText dispatch error: " + exG.ToString()); } }
                     try { PatchWelcomeWindow(); } catch (Exception exW) { LogError("[RussianLocalization] PatchWelcomeWindow dispatch error: " + exW.ToString()); }
+                    try { PatchOpeningStory(); } catch (Exception exOS) { LogError("[RussianLocalization] PatchOpeningStory dispatch error: " + exOS.ToString()); }
+                    try { PatchAbilityNames(); } catch (Exception exAN) { LogError("[RussianLocalization] PatchAbilityNames dispatch error: " + exAN.ToString()); }
                     try { PatchHistoryAPI(); } catch (Exception exH) { LogError("[RussianLocalization] PatchHistoryAPI dispatch error: " + exH.ToString()); }
+                    try { PatchHistoryExpandQuery(); } catch (Exception exHQ) { LogError("[RussianLocalization] PatchHistoryExpandQuery dispatch error: " + exHQ.ToString()); }
                     try { MutationFactory_Patch.TranslateMutations(); } catch { }
 
                     }
@@ -3338,7 +3427,10 @@ namespace RussianLocalization
             string after = text.Substring(index + 1);
             if (after.Length > 0)
             {
-                return before + "{{W|" + highlightedChar + "}}{{y|" + after + "}}";
+                // 2026-12-11: не оборачиваем хвост в {{y|...}}. Если строка уже находится
+                // внутри {{y|...}}, получался невалидный вложенный блок
+                // "{{y|Повто{{W|р}}{{y|ить}}}}" — игра рисовала лишние скобки и ломала цвет.
+                return before + "{{W|" + highlightedChar + "}}" + after;
             }
             return before + "{{W|" + highlightedChar + "}}";
         }
@@ -4070,18 +4162,23 @@ namespace RussianLocalization
             return "{{" + color + "|" + translated.Substring(0, 1) + "}}" + translated.Substring(1);
         }
 
+        // A lowercase "sp" is a unit only next to a numeric skill cost, not inside
+        // words such as "Crisp" or generated names such as "Mumasp".
+        private static readonly System.Text.RegularExpressions.Regex SkillPointAmountRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<amount>\d(?:\}\}|</color>)?[ \t]+)sp(?=[\s}\]<]|$)",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
         private static bool TryTranslateSkillRequirements(string text, out string result)
         {
             result = null;
             if (string.IsNullOrEmpty(text)) return false;
-            if (!text.Contains("sp]") && !text.Contains("sp}") && !text.Contains("sp\n") && !text.Contains("sp "))
+            if (text.IndexOf("sp", StringComparison.Ordinal) < 0 || !SkillPointAmountRegex.IsMatch(text))
                 return false;
 
-            string s = text;
+            string s = SkillPointAmountRegex.Replace(text, "${amount}ОН");
             s = s.Replace("Starting Cost", "Начальная стоимость")
                  .Replace("Cost:", "Стоимость:")
                  .Replace("Cost", "Стоимость");
-            s = s.Replace("sp]", "ОН]").Replace("sp}", "ОН}").Replace("sp ", "ОН ");
             s = s.Replace("Strength", "Сила").Replace("Agility", "Ловкость")
                  .Replace("Toughness", "Стойкость").Replace("Intelligence", "Интеллект")
                  .Replace("Willpower", "Сила воли").Replace("Ego", "Эго")
@@ -4859,6 +4956,8 @@ namespace RussianLocalization
 
 
 
+        internal static string TranslateProceduralProperName(string value) => TranslateRecordProperName(value);
+
         private static string TranslateRecordProperName(string value)
 
         {
@@ -4933,18 +5032,1320 @@ namespace RussianLocalization
 
         // результат Translate — включая результат из кэша — попадёт в RAW/RES.
 
+        private static readonly System.Text.RegularExpressions.Regex ShrineJourney = new System.Text.RegularExpressions.Regex(
+            @"Deep in the wilds of the Market Oligarchy of (?<country>[\p{L} '-]{1,60}), (?<sultan>[\p{L} '-]{1,60}) discovered the Shrine at (?<shrine>[\p{L} '-]{1,60})\. There he befriended highly entropic beings and recorded the events of the last year of his life\.",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        private static readonly System.Text.RegularExpressions.Regex CrocRevelation = new System.Text.RegularExpressions.Regex(
+            @"(?:(?:The foulness|foulness) of |грязь )(?<sultan>[\p{L} .'-]{1,65}) was revealed to the people (?:(?:of (?<village>[\p{L} '-]{1,60}) through (?<croc>[\p{L} '-]{1,60}), (?:legendary|легендарный) croc\.)|(?:""(?<village>[\p{L} '-]{1,60}) через (?<croc>[\p{L} '-]{1,60}), легендарный крокодил\.""))",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        // These are display-only repairs for emitted prose and known legacy save
+        // text. Do not edit historical objects, saved names, or game identifiers.
+        private static string LoreName(string value)
+        {
+            var suffix = System.Text.RegularExpressions.Regex.Match(value, @" [IVXLCDM]+$");
+            if (suffix.Success)
+                return TransliterateLatinName(value.Substring(0, suffix.Index)) + suffix.Value;
+            return TransliterateLatinName(value);
+        }
+
+        private static bool TryTranslateCuratedBookExcerpt(string source, out string translated)
+        {
+            translated = source;
+            if (string.IsNullOrEmpty(source)
+                || source.IndexOf("Creature from Raw Nuggets", StringComparison.Ordinal) < 0)
+                return false;
+            const string opening = "You read one of the few legible excerpts from ";
+            const string passage = "\"I imagine you're off to do this only because similar objects are already familiar to all.\"";
+            const string oldPassage = "\"Я мало что осталось, еще меньше похож на деревню, но ты волен отдыхать здесь, когда захочешь.\"";
+            if (source.IndexOf(opening, StringComparison.Ordinal) < 0
+                || (source.IndexOf(passage, StringComparison.Ordinal) < 0 && source.IndexOf(oldPassage, StringComparison.Ordinal) < 0))
+                return false;
+            translated = source.Replace(opening, "Вам удалось разобрать один из немногих уцелевших отрывков книги ")
+                .Replace("Creature from Raw Nuggets", "«Существо из необработанных самородков»")
+                .Replace(passage, "«Полагаю, ты берёшься за это только потому, что всем уже знакомы похожие предметы.»")
+                .Replace(oldPassage, "«От меня мало что осталось, и я уже почти не похож на деревню. Но можешь отдыхать здесь, когда захочешь.»");
+            return true;
+        }
+
+        // These exact creature descriptions use only English grammar tokens, not
+        // dynamic names or game state. Russian neutral phrasing avoids emitting them.
+        // Also recognize the exact mixed strings emitted by earlier versions.
+        private static readonly Dictionary<string, string> CuratedCreatureDescriptions =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "The dog tutor's lips are slick from =pronouns.possessive= constant stream of gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "The dog tutor's lips are slick from his constant stream of gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "The dog tutor's lips are slick from his constant stream gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "dog tutor's lips are slick from his constant stream of gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "dog tutor's lips are slick from his constant stream gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "The dog tutor's lips are slick from her constant stream of gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "The dog tutor's lips are slick from her constant stream gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "dog tutor's lips are slick from her constant stream of gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "dog tutor's lips are slick from her constant stream gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "The dog tutor's lips are slick from their constant stream of gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "The dog tutor's lips are slick from their constant stream gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "dog tutor's lips are slick from their constant stream of gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "dog tutor's lips are slick from their constant stream gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "The dog tutor's lips are slick from its constant stream of gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "The dog tutor's lips are slick from its constant stream gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "dog tutor's lips are slick from its constant stream of gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "dog tutor's lips are slick from its constant stream gematrial growling, phonemes spun through numerological sieves, which the hounds are trained on.", "Губы псаря лоснятся от непрерывного гематриального рычания. Фонемы, просеянные сквозь нумерологические сита, служат для дрессировки гончих." },
+                { "=pronouns.Possessive= leafy lobes flush and dampen with liquid.", "Мясистые доли листьев краснеют и покрываются влагой." },
+                { "=pronouns.Possessive= ringed stems are bruised and discolored where the memory of rejection has swelled the sap in =pronouns.possessive= fruiting spurs. =pronouns.Subjective= =verb:slink:afterpronoun= across the vertical plane, greasing =pronouns.possessive= canes in lubricant and then dissolving them with a frying hiss.", "Кольчатые стебли покрыты вмятинами и пятнами: память об отвержении заставила сок вздуть плодовые отростки. Существо скользит по вертикальной поверхности, смазывает свои побеги, а затем растворяет их с шипением." },
+                { "=pronouns.Subjective= =verb:are:afterpronoun= Spindle-limbed and skittish. Bits of =pronouns.possessive= silk home are stuck to =pronouns.possessive= underhairs.", "Тонкие, как веретёна, конечности выдают пугливое существо. К подшёрстку прилипли клочки шёлка из гнезда." },
+                { "A greebled egg of metal and circuited glass was fished from the chromefall to be welded on and serve as spiritual center mass for a minyan of woodsprogs. =pronouns.Possessive= sensory pane remains unplanished, and so =pronouns.subjective= have yet to show the growth rings of communal meaning.", "Из хромового водопада выловили ребристое яйцо из металла и стекла с печатными дорожками. Его приварили, чтобы оно стало духовным центром общины древесных отпрысков. Сенсорная панель всё ещё не отполирована и пока не являет годичных колец общего смысла." },
+                { "A slender figure is apparelled in wispy chrome beaten by hammer and vice to appear as bunched fabric and approximate the body politic. =pronouns.Possessive= faceplate is stamped with a neutral visage.", "Тонкий хром на стройной фигуре молотком и тисками превратили в подобие драпированной ткани, чтобы фигура напоминала тело Политии. На лицевой пластине выштамповано бесстрастное лицо." },
+                { "Though yet young, =pronouns.subjective= =verb:have:afterpronoun= gathered wits beyond a hatchling's and now also =verb:gather:afterpronoun= tinsel trinkets to horde. By crushing polyps of coral in =pronouns.possessive= mouth and rolling the bits in sticky spit, =pronouns.subjective= =verb:craft:afterpronoun= gobbets of razor-sharp shrapnel to launch at those who threaten =pronouns.objective=.", "Существо ещё молодо, но куда смышлёнее птенца и уже копит блестящие безделушки. Оно дробит коралловых полипов зубами и скатывает осколки в липкой слюне: получаются острые комки, которыми можно обстрелять обидчиков." },
+                { "Though yet young, =pronouns.subjective= =verb:have:afterpronoun= gathered wits beyond a hatchling's and now also =verb:gather:afterpronoun= weapons for better hunting. By breaking a chunk of coral along its shear lines and chewing it down, =pronouns.subjective= =verb:shape:afterpronoun= the debris into a fragile but deadly edge.", "Существо ещё молодо, но уже куда смышлёнее птенца и добывает себе оружие для охоты. Оно раскалывает коралл вдоль трещин и обгрызает осколки, придавая им хрупкую, но смертоносную кромку." },
+                { "=pronouns.Possessive= sensory pane remains unplanished, and so =pronouns.subjective= have yet to show the growth rings of communal meaning.", "Сенсорная панель всё ещё не отполирована и пока не являет годичных колец общего смысла." },
+                { "=pronouns.Possessive= faceplate is stamped with a neutral visage.", "На лицевой пластине выштамповано бесстрастное лицо." },
+                { "By breaking a chunk of coral along its shear lines and chewing it down, =pronouns.subjective= =verb:shape:afterpronoun= the debris into a fragile but deadly edge.", "Существо раскалывает коралл вдоль трещин и обгрызает осколки, придавая им хрупкую, но смертоносную кромку." },
+                { "A greebled egg of metal and circuited glass was fished from the chromefall to be welded on and serve as spiritual center mass for a minyan of woodsprogs. =pronouns.Possessive= sensory pane is fused at junction points to the selfsame mask of =pronouns.possessive= creator/minions, tied with ribbons of mossgrowth and wire.", "Из хромового водопада выловили ребристое яйцо из металла и стекла с печатными дорожками. Его приварили, чтобы оно стало духовным центром общины древесных отпрысков. Сенсорная панель спаяна с общей маской создателя и его слуг, перетянутой полосками мха и проволокой." },
+                { "=pronouns.Possessive= sensory pane is fused at junction points to the selfsame mask of =pronouns.possessive= creator/minions, tied with ribbons of mossgrowth and wire.", "Сенсорная панель спаяна с общей маской создателя и его слуг, перетянутой полосками мха и проволокой." },
+                { "Their кольцевидные стебли повреждены и обесцвечены там, где память об отказе привела к набуханию сока в плодовых шпорах their. They slink по вертикальной плоскости, смазывая their трости смазкой, а затем растворяя их с жарким шипением.", "Кольчатые стебли покрыты вмятинами и пятнами: память об отвержении заставила сок вздуть плодовые отростки. Существо скользит по вертикальной поверхности, смазывает свои побеги, а затем растворяет их с шипением." },
+                { "их кольцевидные стебли повреждены и обесцвечены там, где память об отказе привела к набуханию сока в плодовых шпорах their. They slink по вертикальной плоскости, смазывая их трости смазкой, а затем растворяя их с жарким шипением.", "Кольчатые стебли покрыты вмятинами и пятнами: память об отвержении заставила сок вздуть плодовые отростки. Существо скользит по вертикальной поверхности, смазывает свои побеги, а затем растворяет их с шипением." },
+                { "Their листовые доли краснеют и увлажняются жидкостью.", "Мясистые доли листьев краснеют и покрываются влагой." },
+                { "Their остаётся неотполированной, поэтому they ещё не показала годичные кольца общего смысла.", "Сенсорная панель всё ещё не отполирована и пока не являет годичных колец общего смысла." },
+                { "Из хромфолла было выловлено жёсткое яйцо из металла и узорчатого стекла, чтобы его приварить и сделать духовным центром миньяна из древесных ростков. Сенсорная панель Their остаётся неотполированной, поэтому they ещё не показала годичные кольца общего смысла.", "Из хромового водопада выловили ребристое яйцо из металла и стекла с печатными дорожками. Его приварили, чтобы оно стало духовным центром общины древесных отпрысков. Сенсорная панель всё ещё не отполирована и пока не являет годичных колец общего смысла." },
+                { "Из хромфолла было выловлено жёсткое яйцо из металла и узорчатого стекла, чтобы его приварить и сделать духовным центром миньяна из древесных ростков. Сенсорная панель их остаётся неотполированной, поэтому they ещё не показала годичные кольца общего смысла.", "Из хромового водопада выловили ребристое яйцо из металла и стекла с печатными дорожками. Его приварили, чтобы оно стало духовным центром общины древесных отпрысков. Сенсорная панель всё ещё не отполирована и пока не являет годичных колец общего смысла." },
+                { "he has еще молод, gathers ум, превосходящий разум птенца, а теперь еще и оружие для лучшей охоты. Разломав кусок коралла по линиям сдвига и пережевав его, he shapes обломки в хрупкую, но смертельную кромку.", "Существо ещё молодо, но уже куда смышлёнее птенца и добывает себе оружие для охоты. Оно раскалывает коралл вдоль трещин и обгрызает осколки, придавая им хрупкую, но смертоносную кромку." },
+                { "Хотя he has еще молод, gathers ум, превосходящий разум птенца, а теперь еще и оружие для лучшей охоты. Разломав кусок коралла по линиям сдвига и пережевав его, he shapes обломки в хрупкую, но смертельную кромку.", "Существо ещё молодо, но уже куда смышлёнее птенца и добывает себе оружие для охоты. Оно раскалывает коралл вдоль трещин и обгрызает осколки, придавая им хрупкую, но смертоносную кромку." },
+                { "Their соединена в точках соединения с той же маской создателя/миньона their, привязанной лентами из мха и проволокой.", "Сенсорная панель спаяна с общей маской создателя и его слуг, перетянутой полосками мха и проволокой." },
+                { "Из хромфолла было выловлено жёсткое яйцо из металла и узорчатого стекла, чтобы его приварить и послужить духовным центром миньяна из древесных ростков. Сенсорная панель Their соединена в точках соединения с той же маской создателя/миньона their, привязанной лентами из мха и проволокой.", "Из хромового водопада выловили ребристое яйцо из металла и стекла с печатными дорожками. Его приварили, чтобы оно стало духовным центром общины древесных отпрысков. Сенсорная панель спаяна с общей маской создателя и его слуг, перетянутой полосками мха и проволокой." },
+                { "Из хромфолла было выловлено жёсткое яйцо из металла и узорчатого стекла, чтобы его приварить и послужить духовным центром миньяна из древесных ростков. Сенсорная панель их соединена в точках соединения с той же маской создателя/миньона their, привязанной лентами из мха и проволокой.", "Из хромового водопада выловили ребристое яйцо из металла и стекла с печатными дорожками. Его приварили, чтобы оно стало духовным центром общины древесных отпрысков. Сенсорная панель спаяна с общей маской создателя и его слуг, перетянутой полосками мха и проволокой." },
+                { "It is с веретенообразными конечностями и пугливы. Кусочки домашнего шёлка its прилипли к подшёрстку its.", "Тонкие, как веретёна, конечности выдают пугливое существо. К подшёрстку прилипли клочки шёлка из гнезда." },
+                { "Anxious legs, grown longer in the vacated space around =pronouns.objective=, ply the mineral dirt. A drop of gastric flux sloshes inside =pronouns.possessive= stomach-orb, powering =pronouns.possessive= instinctual rotation of the local ley.", "Беспокойные ноги вытянулись в расступившемся пространстве и бороздят минеральный грунт. В шарообразном желудке плещется капля желудочного флюса, приводя в движение местную силовую линию." },
+                { "Тревожные ноги, удлинившиеся на освободившемся пространстве вокруг it, бороздят минеральную грязь. Капля желудочного потока плещется внутри its сферы желудка, вызывая its инстинктивное вращение локального лей.", "Беспокойные ноги вытянулись в расступившемся пространстве и бороздят минеральный грунт. В шарообразном желудке плещется капля желудочного флюса, приводя в движение местную силовую линию." },
+                { "A hood shades =pronouns.possessive= face from the salt sun and the halogen lamps of the vacated underearth. =pronouns.Possessive= cloak bulges around a scrapbag slung about =pronouns.possessive= waist, and =pronouns.possessive= core is tense with the promise of the chase.", "Капюшон укрывает лицо от соляного солнца и галогенных ламп заброшенного подземелья. Под плащом на поясе топорщится мешок для лома. Всё тело напряжено в предвкушении погони." },
+                { "Капюшон закрывает лицо his от соленого солнца и галогенных ламп опустевшего подземелья. Плащ His выпирает вокруг мешка для мусора, висящего на талии his, и ядро his напрягается от предвкушения погони.", "Капюшон укрывает лицо от соляного солнца и галогенных ламп заброшенного подземелья. Под плащом на поясе топорщится мешок для лома. Всё тело напряжено в предвкушении погони." },
+                { "Shot ink decorates the dulla on =pronouns.possessive= long neck in one of the thousand patterns of the camelfolk. =pronouns.Possessive= ears are arrayed with gilded rings, and eyelashes flow down =pronouns.possessive= face like watervine fronds. Across =pronouns.possessive= back, a hump of moistured and healthy fat pushes =pronouns.possessive= center of mass skyward.", "На дулле длинной шеи выведен чернилами один из тысячи узоров верблюжьего народа. В ушах поблёскивают позолоченные кольца, а ресницы спускаются по лицу, словно листья водяной лозы. Упитанный горб на спине высоко поднимает центр тяжести." },
+                { "Чернила украшают дуллу на длинной шее his в одном из тысяч узоров верблюжьего народа. His уши украшены позолоченными кольцами, а ресницы стекают по his лицу, как листья водяной лозы. На спине his горб влажного и здорового жира толкает центр массы his вверх.", "На дулле длинной шеи выведен чернилами один из тысячи узоров верблюжьего народа. В ушах поблёскивают позолоченные кольца, а ресницы спускаются по лицу, словно листья водяной лозы. Упитанный горб на спине высоко поднимает центр тяжести." },
+                { "Leathery wings bat smoke off =pronouns.possessive= shimmering aura, and =pronouns.possessive= S-shape bod ripples across their waves of air. =pronouns.Possessive= plumage is bright with the singe of carnelian breath.", "Кожистые крылья разгоняют дым вокруг мерцающего ореола. Изогнутое буквой S тело покачивается на поднятых крыльями волнах воздуха. Оперение ярко горит подпалинами от сердоликового дыхания." },
+                { "Кожистые крылья отбрасывают дым от мерцающей ауры his, а тело his S-образной формы колеблется по волнам воздуха. Оперение His ярко опалено сердоликовым дыханием.", "Кожистые крылья разгоняют дым вокруг мерцающего ореола. Изогнутое буквой S тело покачивается на поднятых крыльями волнах воздуха. Оперение ярко горит подпалинами от сердоликового дыхания." },
+                { "Кожистые крылья отбрасывают дым от мерцающей ауры его, а тело his S-образной формы колеблется по волнам воздуха. Оперение His ярко опалено сердоликовым дыханием.", "Кожистые крылья разгоняют дым вокруг мерцающего ореола. Изогнутое буквой S тело покачивается на поднятых крыльями волнах воздуха. Оперение ярко горит подпалинами от сердоликового дыхания." },
+                { "A pair of spitdrool snouts snap at each other's hairy ear. =pronouns.Possessive= hocks are widened to bear more weight than =pronouns.possessive= one-headed cousins, and =pronouns.subjective= =verb:squeal:afterpronoun= with the choler of a twice-hungry animal.", "Две слюнявые морды так и норовят цапнуть друг друга за волосатое ухо. Мощные скакательные суставы выдерживают больший вес, чем у одноголовых сородичей. Зверь визжит с яростью вдвойне голодной твари." },
+                { "Пара слюнявых морд щелкает друг друга за волосатые уши. His скакательные суставы расширены, чтобы выдерживать больший вес, чем his одноголовые сородичи, а he squeals - с раздражительностью дважды голодного животного.", "Две слюнявые морды так и норовят цапнуть друг друга за волосатое ухо. Мощные скакательные суставы выдерживают больший вес, чем у одноголовых сородичей. Зверь визжит с яростью вдвойне голодной твари." },
+                { "Пара слюнявых морд щелкает друг друга за волосатые уши. His скакательные суставы расширены, чтобы выдерживать больший вес, чем his одноголовые сородичи, а he визги — с раздражительностью дважды голодного животного.", "Две слюнявые морды так и норовят цапнуть друг друга за волосатое ухо. Мощные скакательные суставы выдерживают больший вес, чем у одноголовых сородичей. Зверь визжит с яростью вдвойне голодной твари." },
+                { "Tongs clip between =pronouns.possessive= soot-seared apron and the barrel of =pronouns.possessive= chest. =pronouns.Subjective= =verb:clasp:afterpronoun= a swivel knife and hammer for working leather and metal.", "Между закопчённым фартуком и широкой грудью зажаты щипцы. В руках — поворотный нож и молоток для работы с кожей и металлом." },
+                { "Щипцы зажаты между пропитанным сажей фартуком his и грудью his. He clasps поворотный нож и молоток для обработки кожи и металла.", "Между закопчённым фартуком и широкой грудью зажаты щипцы. В руках — поворотный нож и молоток для работы с кожей и металлом." },
+                { "Oiled and brushed mail hang across =pronouns.possessive= crooked spine and salient jaw. The color too was sucked out of =pronouns.possessive= irises by =pronouns.possessive= tangled lineage, and =pronouns.possessive= wet rosy lips catch the light and toss it back across a sharp sneer. =pronouns.Possessive= chest is exploded upward in emulation of =pronouns.possessive= advanced peerage.", "На сутулой спине и выступающей челюсти поблёскивает начищенная, смазанная маслом кольчуга. Причудливая родословная точно вымыла цвет из радужек, а влажные розовые губы вспыхивают на свету, кривясь в усмешке. Грудь выставлена колесом, как подобает знати." },
+                { "Промасленная и отполированная кольчуга висит на изогнутом позвоночнике his и выдающейся челюсти. Цвет также был высосан из his ирисов his запутанной родословной, и his влажные розовые губы ловят свет и отбрасывают его обратно в резкой усмешке. His грудь выпячена вперёд в подражание his знатным предкам.", "На сутулой спине и выступающей челюсти поблёскивает начищенная, смазанная маслом кольчуга. Причудливая родословная точно вымыла цвет из радужек, а влажные розовые губы вспыхивают на свету, кривясь в усмешке. Грудь выставлена колесом, как подобает знати." },
+                { "Oiled and brushed mail hang across =pronouns.possessive= crooked spine and salient jaw. The color too was sucked out of =pronouns.possessive= irises by =pronouns.possessive= tangled lineage, and =pronouns.possessive= wet rosy lips catch the light and toss it back across a sharp sneer. =pronouns.Subjective==verb:'re:afterpronoun= puffed up in emulation of =pronouns.possessive= peerage and the symbol of =pronouns.possessive= sword.", "На сутулой спине и выступающей челюсти поблёскивает начищенная, смазанная маслом кольчуга. Причудливая родословная точно вымыла цвет из радужек, а влажные розовые губы вспыхивают на свету, кривясь в усмешке. В напыщенной осанке читаются и знатный титул, и знаки на мече." },
+                { "Промасленная и отполированная кольчуга висит на изогнутом позвоночнике his и выступающей челюсти. Цвет также был высосан из his ирисов his запутанным родом, и his влажные розовые губы ловят свет и отбрасывают его обратно в резкой усмешке. He's напыщенный, подражая пэрству his и символу меча his.", "На сутулой спине и выступающей челюсти поблёскивает начищенная, смазанная маслом кольчуга. Причудливая родословная точно вымыла цвет из радужек, а влажные розовые губы вспыхивают на свету, кривясь в усмешке. В напыщенной осанке читаются и знатный титул, и знаки на мече." },
+                { "Oiled and brushed mail hang across =pronouns.possessive= crooked spine and salient jaw. The color too was sucked out of =pronouns.possessive= irises by =pronouns.possessive= tangled lineage, and =pronouns.possessive= wet rosy lips catch the light and toss it back across a sharp sneer. =pronouns.Subjective==verb:'re:afterpronoun= saddled under the weight of the Holy Rhombus.", "На сутулой спине и выступающей челюсти поблёскивает начищенная, смазанная маслом кольчуга. Причудливая родословная точно вымыла цвет из радужек, а влажные розовые губы вспыхивают на свету, кривясь в усмешке. На плечи давит тяжесть Священного Ромба." },
+                { "Oiled and brushed mail hang across =pronouns.possessive= crooked spine and salient jaw. The color too was sucked out of =pronouns.possessive= irises by =pronouns.possessive= tangled lineage, and =pronouns.possessive= wet rosy lips catch the light and toss it back across a sharp sneer. =pronouns.Possessive= hands stick to the cold barrel of =pronouns.possessive= gun.", "На сутулой спине и выступающей челюсти поблёскивает начищенная, смазанная маслом кольчуга. Причудливая родословная точно вымыла цвет из радужек, а влажные розовые губы вспыхивают на свету, кривясь в усмешке. Ладони прижаты к холодному стволу ружья." },
+                { "Oiled and brushed mail hang across =pronouns.possessive= crooked spine and salient jaw. The color too was sucked out of =pronouns.possessive= irises by =pronouns.possessive= tangled lineage, and =pronouns.possessive= wet rosy lips catch the light and toss it back across a sharp sneer.", "На сутулой спине и выступающей челюсти поблёскивает начищенная, смазанная маслом кольчуга. Причудливая родословная точно вымыла цвет из радужек, а влажные розовые губы вспыхивают на свету, кривясь в усмешке." },
+                { "At a register under the falsetto chiming of =pronouns.possessive= choralers, the priest intones verses from the Canticles Chromaic. Arm gestures of emphasis blow the sleeves of =pronouns.possessive= robe out to great sails, swelling on the ecstatic air.", "Чуть ниже звонкого фальцета хора священник выводит стихи из Хроматических песнопений. Выразительные взмахи рук расправляют рукава рясы: те вздуваются, как паруса на волне восторга." },
+                { "В регистре под фальцетные перезвоны his хоралистов священник поет стихи из Хроматических песнопений. Подчеркивающими жестами рук рукава мантии his распускаются в огромные паруса, раздуваясь от восторженного воздуха.", "Чуть ниже звонкого фальцета хора священник выводит стихи из Хроматических песнопений. Выразительные взмахи рук расправляют рукава рясы: те вздуваются, как паруса на волне восторга." },
+                { "The goat herder slouches in the heat. A beaten, leather hat is pulled low over =pronouns.possessive= eyes and sweat glistens on the scruffs of hair on =pronouns.possessive= cheeks. =pronouns.Possessive= hands are caked in mud and salt.", "Пастух сутулится от зноя. Потёртая кожаная шляпа надвинута на самые глаза, на волосках щёк блестит пот. Руки покрыты коркой грязи и соли." },
+                { "Пастух коз сутулится от жары. Потертая кожаная шляпа низко надвинута на глаза his, а на загривках волос на щеках his блестит пот. His руки в грязи и соли.", "Пастух сутулится от зноя. Потёртая кожаная шляпа надвинута на самые глаза, на волосках щёк блестит пот. Руки покрыты коркой грязи и соли." },
+                { "Пастух коз сутулится от жары. Потертая кожаная шляпа низко надвинута на глаза его, а на загривках волос на щеках his блестит пот. His руки в грязи и соли.", "Пастух сутулится от зноя. Потёртая кожаная шляпа надвинута на самые глаза, на волосках щёк блестит пот. Руки покрыты коркой грязи и соли." },
+                { "A giant, spotted keel pushes against =pronouns.possessive= acid-moist membrane. Burnt air puffs down the radula, and =pronouns.possessive= pores leak a digestive liquor.", "Гигантский пятнистый киль напирает на влажную от кислоты перепонку. По радуле проходит горячий воздух, а из пор сочится пищеварительная жидкость." },
+                { "Гигантский пятнистый киль упирается в кислотно-влажную мембрану its. Сгоревший воздух попадает в радулу, и из its пор выходит пищеварительная жидкость.", "Гигантский пятнистый киль напирает на влажную от кислоты перепонку. По радуле проходит горячий воздух, а из пор сочится пищеварительная жидкость." },
+                { "Braided tassels spill out of the shadows to frame a blank countenance, and the pleats of a sarong thrash to an unfelt wind. =pronouns.Possessive= goatish stirring is refracted on the boundaries of sight's prism; =pronouns.possessive= horned figure appears underlaid to reality, like a grayscale dream.", "Из тени выступают плетёные кисточки, обрамляющие безликую голову. Складки саронга хлопают на неощутимом ветру. Козлиные движения преломляются на грани видимого: рогатая фигура проступает за реальностью, словно чёрно-белый сон." },
+                { "Плетеные кисточки выступают из тени, обрамляя пустое лицо, а складки саронга развеваются на неощутимом ветру. His козлиное шевеление преломляется на границах призмы зрения; his рогатая фигура предстаёт подложенной реальности, словно сон в оттенках серого.", "Из тени выступают плетёные кисточки, обрамляющие безликую голову. Складки саронга хлопают на неощутимом ветру. Козлиные движения преломляются на грани видимого: рогатая фигура проступает за реальностью, словно чёрно-белый сон." },
+                { "The patchwork of ash and dirt-caked hides make a gradient of flesh across the hermit's body. =pronouns.Possessive= hair has knotted into a rat's nest. =pronouns.Subjective= =verb:scream:afterpronoun= in a tongue of =pronouns.possessive= own invention.", "На теле отшельника зола и корки грязных шкур сливаются с кожей. Волосы спутались в крысиное гнездо. Отшельник вопит на языке собственного изобретения." },
+                { "Лоскутное одеяло из пепла и грязных шкур образует градиент плоти по телу отшельника. His волосы сплелись в крысиное гнездо. He screams на языке his собственного изобретения.", "На теле отшельника зола и корки грязных шкур сливаются с кожей. Волосы спутались в крысиное гнездо. Отшельник вопит на языке собственного изобретения." },
+                { "=pronouns.Possessive= cylindric head is embellished with a frilly crest whose symbolism is unknown. =pronouns.Subjective= dutifully =verb:march:afterpronoun= on a pair of chrome pistons toward =pronouns.possessive= final purpose.", "На цилиндрической голове красуется гофрированный гребень неизвестного значения. На двух хромированных поршнях машина исправно шагает к конечной цели." },
+                { "Цилиндрическая голова Its украшена оборчатым гребнем, символика которого неизвестна. It послушно marches на паре хромированных поршней в направлении its конечной цели.", "На цилиндрической голове красуется гофрированный гребень неизвестного значения. На двух хромированных поршнях машина исправно шагает к конечной цели." },
+                { "Цилиндрическая голова Его украшена оборчатым гребнем, символика которого неизвестна. It послушно marches на паре хромированных поршней в направлении its конечной цели.", "На цилиндрической голове красуется гофрированный гребень неизвестного значения. На двух хромированных поршнях машина исправно шагает к конечной цели." },
+                { "Bonnet blue wings contour to =pronouns.possessive= abdominal balloon, puffed out to blimpish volume by the garbage =pronouns.subjective= =verb:have:afterpronoun= eaten.", "Чепчик синих крыльев огибает раздутый живот. Проглоченный мусор раздувает его до размеров дирижабля." },
+                { "Синие крылья шляпки очерчены its брюшным баллоном, раздутым до размеров дирижабля из-за съеденного мусора it has.", "Чепчик синих крыльев огибает раздутый живот. Проглоченный мусор раздувает его до размеров дирижабля." },
+                { "Wet nostrils flare at the seat of =pronouns.possessive= dropped snout, and furry arms wave in unpredicted motions. =pronouns.Possessive= eyes are full of stony mischief.", "Над опущенной мордой раздуваются влажные ноздри. Мохнатые руки то и дело взмахивают невпопад. В каменных глазах таится озорство." },
+                { "Влажные ноздри раздуваются у основания his опущенной морды, а мохнатые руки машут непредсказуемыми движениями. His глаза полны каменного озорства.", "Над опущенной мордой раздуваются влажные ноздри. Мохнатые руки то и дело взмахивают невпопад. В каменных глазах таится озорство." },
+                { "Влажные ноздри раздуваются у основания его опущенной морды, а мохнатые руки машут непредсказуемыми движениями. His глаза полны каменного озорства.", "Над опущенной мордой раздуваются влажные ноздри. Мохнатые руки то и дело взмахивают невпопад. В каменных глазах таится озорство." },
+                { "An avalanche of salt off a pretender dune reveals something out of the late world's aching dream: a living iodine grotto, nurtured to =pronouns.possessive= implausible size by the vast and buoyant waveplain of Moghra'yi. A rain curtain of glass streams across the inflow of =pronouns.possessive= filter feed, and behind, the ingested planet is laid in pulverized tracts.", "С ложной дюны сходит соляная лавина. Из-под неё проступает видение из тревожного сна уходящего мира: живой йодный грот, разросшийся до немыслимых размеров на зыбких просторах Мограйи. Дождь из стекла струится поперёк потока, из которого грот отцеживает пищу. Позади полосами тянется съеденная планета, растёртая в прах." },
+                { "Соляная лавина с дюной-претендента открывает нечто из мучительной мечты позднего мира: живой йодный грот, взращенный до its невероятных размеров обширной и плавучей волновой равниной Мограйи. Дождевая завеса из стекла струится поперек притока its фильтрующего материала, а за ним в виде измельченных кусков лежит поглощённая планета.", "С ложной дюны сходит соляная лавина. Из-под неё проступает видение из тревожного сна уходящего мира: живой йодный грот, разросшийся до немыслимых размеров на зыбких просторах Мограйи. Дождь из стекла струится поперёк потока, из которого грот отцеживает пищу. Позади полосами тянется съеденная планета, растёртая в прах." },
+                { "A ternion of transformations are given sharp shape against the fuzzy physics of earth-time. The triangle is inert and of an algebraic substance, but stillness slides off =pronouns.possessive= colorless arms; objects around =pronouns.objective= are forced into sets unfamiliar.", "Три превращения обретают чёткий контур на фоне зыбкой физики земного времени. Треугольник неподвижен, его вещество алгебраично. Но покой соскальзывает с бесцветных рук, и всё вокруг поневоле складывается в незнакомые множества." },
+                { "Тернион преобразований обретает четкую форму на фоне нечеткой физики земного времени. Треугольник инертен и имеет алгебраическую субстанцию, но неподвижность соскальзывает с its бесцветных рук; объекты вокруг it помещаются в незнакомые наборы.", "Три превращения обретают чёткий контур на фоне зыбкой физики земного времени. Треугольник неподвижен, его вещество алгебраично. Но покой соскальзывает с бесцветных рук, и всё вокруг поневоле складывается в незнакомые множества." },
+                { "A mane courses over =pronouns.possessive= large and sloping beast shoulders and spends its weight in auburn locks. =pronouns.Possessive= bone and velvet antlers fork into fractals.", "Густая грива ниспадает каштановыми локонами на широкие покатые плечи зверя. Рога из кости и бархата ветвятся фракталами." },
+                { "Грива лежит на his больших и покатых плечах зверя и проводит свой вес в каштановых локонах. His кость и бархатные рога разветвляются на фракталы.", "Густая грива ниспадает каштановыми локонами на широкие покатые плечи зверя. Рога из кости и бархата ветвятся фракталами." },
+                { "=pronouns.Possessive= curling horns are incised with the weathering script of time, and =pronouns.subjective= =verb:chew:afterpronoun= cud without a care for the mess in =pronouns.possessive= hairknot beard.", "На витых рогах время высекло свои письмена. Существо жуёт жвачку, не обращая внимания на спутанную бороду." },
+                { "His вьющиеся рога прорезаны следами выветривания времени, а он жующий жвачку, не обращая внимания на беспорядок в бороде his.", "На витых рогах время высекло свои письмена. Существо жуёт жвачку, не обращая внимания на спутанную бороду." },
+                { "=pronouns.Subjective==verb:'ve:afterpronoun= woven a leather chin strap between =pronouns.possessive= fingers. Pelts of a dozen animals hang from =pronouns.possessive= shoulder.", "Между пальцами переплетён кожаный ремешок для подбородка. С плеча свисают шкуры дюжины зверей." },
+                { "She's сплёл кожаный ремешок для подбородка между her пальцами. Шкуры дюжины животных свисают с плеча her.", "Между пальцами переплетён кожаный ремешок для подбородка. С плеча свисают шкуры дюжины зверей." },
+                { "A dyad of ladder braids frame =pronouns.possessive= face like circuit marginalia in the Canticles Chromaic. =pronouns.Possessive= broad shoulders and traps bear the imprint signature of plying the soldering beam and egis, tools of craft that dual as sacred armaments.", "Две ступенчатые косы обрамляют лицо, словно дорожки на полях Хроматических песнопений. На широких плечах и мышцах шеи заметен след работы с паяльным лучом и эгидой: это и ремесленные инструменты, и священное оружие." },
+                { "Диада лестничных кос обрамляет his лицо, как контурные маргиналии в Хроматических Песнопениях. His широкие плечи и трапеции несут отпечаток работы с паяльным лучом и эгисом — инструментами ремесла, что служат и священным оружием.", "Две ступенчатые косы обрамляют лицо, словно дорожки на полях Хроматических песнопений. На широких плечах и мышцах шеи заметен след работы с паяльным лучом и эгидой: это и ремесленные инструменты, и священное оружие." },
+                { "Диада лестничных кос обрамляет его лицо, как контурные маргиналии в Хроматических Песнопениях. His широкие плечи и трапеции несут отпечаток работы с паяльным лучом и эгисом — инструментами ремесла, что служат и священным оружием.", "Две ступенчатые косы обрамляют лицо, словно дорожки на полях Хроматических песнопений. На широких плечах и мышцах шеи заметен след работы с паяльным лучом и эгидой: это и ремесленные инструменты, и священное оружие." },
+                { "A greasy sac of ooze gyres over the floor in spiral-step. Under =pronouns.possessive= membrane, a shoal of spitbright eels slither for freedom.", "Жирный мешок слизи кружит по полу, описывая спираль. Под оболочкой мечется косяк ярких угрей, ищущих выход." },
+                { "Жирный мешок слизи кружится по полу спиральными шагами. Под мембраной its стая ярких угрей скользит в поисках свободы.", "Жирный мешок слизи кружит по полу, описывая спираль. Под оболочкой мечется косяк ярких угрей, ищущих выход." },
+                { "A greasy sac of goo gyres over the floor in spiral-step. Under =pronouns.possessive= membrane, a shoal of spitbright eels slither for freedom.", "Жирный мешок студенистой массы кружит по полу, описывая спираль. Под оболочкой мечется косяк ярких угрей, ищущих выход." },
+                { "Long fur-dressed limbs spring =pronouns.possessive= slender frame across the brachiated world. One eye breaks the plane of =pronouns.possessive= naked face; a lack of depth perception might inhibit =pronouns.possessive= throwing efficacy were =pronouns.subjective= not able to triangulate a target with =pronouns.possessive= duplicates.", "Длинные мохнатые конечности пружинисто несут гибкое тело по ветвистому миру. Единственный глаз выступает над плоскостью голого лица. Без объёмного зрения трудно метко бросать, но двойники позволяют определить положение цели по нескольким линиям взгляда." },
+                { "Длинные, покрытые мехом конечности весят his стройное тело по плечистому миру. Один глаз выходит за плоскость обнаженного лица his; отсутствие восприятия глубины могло бы снизить эффективность броска his, если бы he не смог триангулировать цель с помощью his дубликатов.", "Длинные мохнатые конечности пружинисто несут гибкое тело по ветвистому миру. Единственный глаз выступает над плоскостью голого лица. Без объёмного зрения трудно метко бросать, но двойники позволяют определить положение цели по нескольким линиям взгляда." },
+                { "A figure is marked by star orchid robes as a votary of the Gyre and reveler in the metamorphic numen. Nails filth-black flash from out =pronouns.possessive= sleeve in a gesture-poem to say that plague is but transmutation, death is the ladder to life, and the existence of children proves the prelacy of raw growth. The rhythm of =pronouns.possessive= steps contain no pattern.", "Одеяние из звёздных орхидей выдаёт служителя Вихря, почитателя божественного преображения. Из рукава мелькают чёрные от грязи ногти. Они складываются в поэму жестов: чума лишь меняет облик, смерть ведёт к жизни, а появление детей доказывает власть необузданного роста. В поступи нет ни малейшей закономерности." },
+                { "Фигура отмечена облачением звездчатой орхидеи как приверженец Круговорота и гуляка в метаморфическом нумене. Гвозди грязно-черной вспышки из рукава his в жесте-поэме, в котором говорится, что чума - это всего лишь трансмутация, смерть - это лестница в жизнь, а существование детей доказывает господство сырого роста. Ритм his шагов не содержит закономерностей.", "Одеяние из звёздных орхидей выдаёт служителя Вихря, почитателя божественного преображения. Из рукава мелькают чёрные от грязи ногти. Они складываются в поэму жестов: чума лишь меняет облик, смерть ведёт к жизни, а появление детей доказывает власть необузданного роста. В поступи нет ни малейшей закономерности." },
+                { "Фигура отмечена облачением звездчатой орхидеи как приверженец Круговорота и гуляка в метаморфическом нумене. Гвозди грязно-черной вспышки из рукава his в жесте-поэме, в котором говорится, что чума — это всего лишь трансмутация, смерть — это лестница в жизнь, а существование детей доказывает господство сырого роста. Ритм his шагов не содержит закономерностей.", "Одеяние из звёздных орхидей выдаёт служителя Вихря, почитателя божественного преображения. Из рукава мелькают чёрные от грязи ногти. Они складываются в поэму жестов: чума лишь меняет облик, смерть ведёт к жизни, а появление детей доказывает власть необузданного роста. В поступи нет ни малейшей закономерности." },
+                { "A braid of roasted frogskin stretches taut over =pronouns.possessive= swollen pectorals and fastens a satchel to =pronouns.possessive= hip. =pronouns.Possessive= hooves are stained with an unclassified mixture of blood, and spittle flies from =pronouns.possessive= bleating mouth into a tuft of scraggle chin-hair.", "Плетёный ремень из жареной лягушачьей кожи туго перетягивает вздутую грудь и держит сумку на бедре. Копыта в пятнах непонятно чьей крови. Слюна из блеющего рта летит на клочковатую бороду." },
+                { "Коса из жареной лягушачьей кожи туго натягивается на his раздутые грудные мышцы и пристегивает сумку к бедру his. Копыта His испачканы неклассифицированной смесью крови, а слюна летит из блеющего рта his в пучок всклокоченных волос на подбородке.", "Плетёный ремень из жареной лягушачьей кожи туго перетягивает вздутую грудь и держит сумку на бедре. Копыта в пятнах непонятно чьей крови. Слюна из блеющего рта летит на клочковатую бороду." },
+                { "A chiliad chitter-totters bugcrawl the S-shaped lifething across the ground. =pronouns.Possessive= chitin discs sharpen to quill points in tufts along =pronouns.possessive= back, outnumbering even =pronouns.possessive= legs by hundreds.", "Тысяча мелких жуков, стрекоча и пошатываясь, тащит по земле S-образную тварь. Хитиновые пластинки на спине стягиваются в пучки острых игл: их на сотни больше, чем ног." },
+                { "Тысяча мелких жучков, шатаясь, ползает по земле, образуя S-образное живое существо. Its хитиновые диски заостряются до игольчатых кончиков пучками вдоль its спины, превосходя по численности даже its ноги на сотни.", "Тысяча мелких жуков, стрекоча и пошатываясь, тащит по земле S-образную тварь. Хитиновые пластинки на спине стягиваются в пучки острых игл: их на сотни больше, чем ног." },
+                { "This svardym has done what so few others have: =pronouns.subjective==verb:'ve:afterpronoun= aged. Wart-brained and weightier than =pronouns.possessive= kin, =pronouns.subjective= =verb:roam:afterpronoun= the country with =pronouns.possessive= underlings, cloak-swathed, looking for prey vulnerable to =pronouns.possessive= psychal deviations.", "Этот свардим достиг того, что удаётся немногим: дожил до старости. Бородавчатый, тяжеловесный даже по меркам сородичей, он бродит по округе со свитой в плащах и высматривает добычу, уязвимую для его психических аномалий." },
+                { "Этот свардым сделал то, что смогли сделать немногие: he's постарел. Бородавок и весомее, чем his родственник, he roams страна с his подчиненными, закутанными в плащи, ищущими добычу, уязвимую к his психическим отклонениям.", "Этот свардим достиг того, что удаётся немногим: дожил до старости. Бородавчатый, тяжеловесный даже по меркам сородичей, он бродит по округе со свитой в плащах и высматривает добычу, уязвимую для его психических аномалий." },
+                { "Этот свардым сделал то, что смогли сделать немногие: he's постарел. Бородавок и весомее, чем его родственник, he roams страна с his подчиненными, закутанными в плащи, ищущими добычу, уязвимую к егу психическим отклонениям.", "Этот свардим достиг того, что удаётся немногим: дожил до старости. Бородавчатый, тяжеловесный даже по меркам сородичей, он бродит по округе со свитой в плащах и высматривает добычу, уязвимую для его психических аномалий." },
+                { "Tussocks of fur dress skin stretched over taut muscle. Upright =pronouns.subjective= =verb:stand:afterpronoun=, but =pronouns.subjective= =verb:look:afterpronoun= ready to drop onto fours. =pronouns.Possessive= snout snarls and =pronouns.possessive= ears twitch. =pronouns.Subjective= =verb:bark:afterpronoun=, and =pronouns.possessive= hyena tribeskin answer.", "Клочья шерсти покрывают кожу, натянутую на тугие мышцы. Существо стоит на двух ногах, но вот-вот опустится на четвереньки. Из оскаленной пасти рвётся рычание, уши подрагивают. На короткий лай отзываются сородичи из племени гиен." },
+                { "Кочки меховой кожи натянулись на тугие мышцы. В вертикальном положении he stands, но he looks готов упасть на четвереньки. His морда рычит, а _his уши дергаются. He barks и his ответ из кожи племени гиены.", "Клочья шерсти покрывают кожу, натянутую на тугие мышцы. Существо стоит на двух ногах, но вот-вот опустится на четвереньки. Из оскаленной пасти рвётся рычание, уши подрагивают. На короткий лай отзываются сородичи из племени гиен." },
+                { "Кочки меховой кожи натянулись на тугие мышцы. В вертикальном положении он стоит, но he looks готов упасть на четвереньки. His морда рычит, а _his уши дергаются. He barks и his ответ из кожи племени гиены.", "Клочья шерсти покрывают кожу, натянутую на тугие мышцы. Существо стоит на двух ногах, но вот-вот опустится на четвереньки. Из оскаленной пасти рвётся рычание, уши подрагивают. На короткий лай отзываются сородичи из племени гиен." },
+                { "Rotting pipe milk has soaked =pronouns.possessive= wings and stuck them permanently to =pronouns.possessive= sides as a second skin. Pus-moist barbs mitten a matched pair of fly-like fore and midlegs, while a third set crooks under =pronouns.possessive= ass, skinny and naked.", "Прокисшее трубочное молоко пропитало крылья и навсегда приклеило их к бокам, точно вторую кожу. Влажные от гноя зазубрины покрывают переднюю и среднюю пары мушиных лап. Третья пара, голая и тощая, подогнута под зад." },
+                { "Гниющее трубочное молоко пропитало its крылья и навсегда приклеило их к its бокам в качестве второй кожи. Влажные гнойные зазубрины украшают пару одинаковых мушиных передних и средних ног, а третья скрючивается под задницей its, тощая и голая.", "Прокисшее трубочное молоко пропитало крылья и навсегда приклеило их к бокам, точно вторую кожу. Влажные от гноя зазубрины покрывают переднюю и среднюю пары мушиных лап. Третья пара, голая и тощая, подогнута под зад." },
+                { "White lips hang from =pronouns.possessive= hooded and overly jawed face in the asymmetry of disappointment. =pronouns.Possessive= brow crunches the softness out of =pronouns.possessive= color-sucked eyes. =pronouns.Subjective= looks at =pronouns.possessive= newchildren with a mixture of sharp fondness and disgust. To =pronouns.objective=, they are small puppets; their limbs must be curled around their joints with loving precision, or they are splayed open by their own wills, useless and broken.", "Бледные губы свисают с укрытого капюшоном лица. Массивная челюсть перекошена от разочарования, нахмуренный лоб лишает выцветшие глаза всякой мягкости. На новорождённых он смотрит с острой нежностью вперемешку с отвращением: для него они маленькие марионетки. Их конечности надо с любовной точностью сгибать в суставах, иначе они распластаются по собственной воле, сломанные и бесполезные." },
+                { "Белые губы свисают с закрытого лица his с чрезмерно открытой челюстью в асимметрии разочарования. His бровь придает мягкость his выцветшим глазам. He смотрит на his новорожденных со смесью резкой нежности и отвращения. Для him они — маленькие марионетки; их конечности должны быть скручены вокруг суставов с любовной точностью, иначе они раскроются по собственной воле, станут бесполезными и сломанными.", "Бледные губы свисают с укрытого капюшоном лица. Массивная челюсть перекошена от разочарования, нахмуренный лоб лишает выцветшие глаза всякой мягкости. На новорождённых он смотрит с острой нежностью вперемешку с отвращением: для него они маленькие марионетки. Их конечности надо с любовной точностью сгибать в суставах, иначе они распластаются по собственной воле, сломанные и бесполезные." },
+                { "Grand white lips hang from =pronouns.possessive= hooded and overly jawed face in the asymmetry of disappointment. =pronouns.Possessive= brow crunches the softness out of =pronouns.possessive= old, color-sucked eyes. =pronouns.Subjective= looks at =pronouns.possessive= grand newchildren with a mixture of sharp fondness and disgust. To =pronouns.objective=, they are small puppets; their limbs must be curled around their joints with loving precision, or they are splayed open by their own wills, useless and broken.", "Большие бледные губы свисают с укрытого капюшоном лица. Массивная челюсть перекошена от разочарования, нахмуренный лоб лишает старые выцветшие глаза всякой мягкости. На новорождённых внуков он смотрит с острой нежностью вперемешку с отвращением: для него они маленькие марионетки. Их конечности надо с любовной точностью сгибать в суставах, иначе они распластаются по собственной воле, сломанные и бесполезные." },
+                { "A full-scale continental shelf of half-calcified, star-orchid body mass creeps over the earth, sending stone, chrome, wood, and brass to quivers. Hundreds of thousands of underspines convey =pronouns.possessive= quincunx of cyclopean arms into motion, and a delta of subducting stomach muscle sticks and subsumes matter into =pronouns.possessive= somatic star-bounds. In =pronouns.possessive= wake an arcology of disarranged world-fragments is raised.", "Целый континентальный шельф полуокаменевшей плоти звёздной орхидеи ползёт по земле. Дрожат камень, хром, дерево и латунь. Сотни тысяч нижних шипов приводят в движение пять циклопических рук, расположенных пятёркой, как точки на игральной кости. Подворачивающиеся мышцы брюха захватывают материю и вбирают её в звёздные пределы тела. Вслед вырастает аркология из хаотичных обломков мира." },
+                { "Полномасштабный континентальный шельф полукальцинированных тел звездообразной орхидеи ползет по земле, заставляя дрожать камень, хром, дерево и латунь. Сотни тысяч нижних шипов приводят в движение its квинкунс циклопических рук, а дельта опускающихся мышц живота застревает и поглощает материю в its соматические звездные связи. В its следе поднимается аркология беспорядочных фрагментов мира.", "Целый континентальный шельф полуокаменевшей плоти звёздной орхидеи ползёт по земле. Дрожат камень, хром, дерево и латунь. Сотни тысяч нижних шипов приводят в движение пять циклопических рук, расположенных пятёркой, как точки на игральной кости. Подворачивающиеся мышцы брюха захватывают материю и вбирают её в звёздные пределы тела. Вслед вырастает аркология из хаотичных обломков мира." },
+                { "Длинные, покрытые мехом конечности весят her стройное тело по плечистому миру. Один глаз выходит за плоскость обнаженного лица her; отсутствие восприятия глубины могло бы снизить эффективность броска her, если бы she не смог триангулировать цель с помощью her дубликатов.", "Длинные мохнатые конечности пружинисто несут гибкое тело по ветвистому миру. Единственный глаз выступает над плоскостью голого лица. Без объёмного зрения трудно метко бросать, но двойники позволяют определить положение цели по нескольким линиям взгляда." },
+                { "Длинные, покрытые мехом конечности весят её стройное тело по плечистому миру. Один глаз выходит за плоскость обнаженного лица её; отсутствие восприятия глубины могло бы снизить эффективность броска её, если бы she не смог триангулировать цель с помощью её дубликатов.", "Длинные мохнатые конечности пружинисто несут гибкое тело по ветвистому миру. Единственный глаз выступает над плоскостью голого лица. Без объёмного зрения трудно метко бросать, но двойники позволяют определить положение цели по нескольким линиям взгляда." },
+                { "Gears and rondures of all sizes are inked in the margins of =pronouns.possessive= body, and =pronouns.possessive= lips quiver in recitation of the chromaic litgury.", "По краям тела выведены тушью шестерёнки и кольца всех размеров. Губы дрожат, читая хроматическую литургию." },
+                { "По краям тела his_ нарисованы шестерни и рондуры всех размеров, а губы his дрожат при чтении хроматической лигурии.", "По краям тела выведены тушью шестерёнки и кольца всех размеров. Губы дрожат, читая хроматическую литургию." },
+                { "Orbed goggles smeared with blood impart an insectoid aspect to =pronouns.possessive= face. =pronouns.Possessive= apron is stained with a rainbow of pinks, tans, and nickel -- the palette of machine and folk guts -- and spare wire shoots from =pronouns.possessive= sleeves like cuffs.", "Круглые очки в пятнах крови придают лицу насекомоподобный вид. На фартуке вся радуга розового, бурого и никелевого: палитра машинных и человеческих потрохов. Из рукавов, как манжеты, торчат запасные провода." },
+                { "Wet skin scintillates behind =pronouns.possessive= ears. =pronouns.Possessive= spine cambers in anticipation of its blood-fated curvature, and =pronouns.subjective= =verb:poke:afterpronoun= out =pronouns.possessive= chin in emulation of =pronouns.possessive= elders. Wood polish stains =pronouns.possessive= hands, which =pronouns.subjective= =verb:struggle:afterpronoun= to keep dead still.", "За ушами поблёскивает влажная кожа. Спина выгибается в ожидании изгиба, предначертанного кровью. Подбородок выставлен вперёд, как у старейшин. На руках пятна полироли для дерева; изо всех сил приходится держать их неподвижно." },
+                { "Fat was shorn from =pronouns.possessive= spindle-limbs on the psychic lathe. The irises of =pronouns.possessive= eyes are patterned on shapes that cannot be drawn in the geometries of the natural world, and =pronouns.subjective= =verb:wear:afterpronoun= a blindfold to guard their secrets. =pronouns.Possessive= weapon is immaterial but inseparable; it was spun from the same thoughtstuff as =pronouns.possessive= ego. Around =pronouns.possessive= neck =pronouns.subjective= =verb:wear:afterpronoun= the ornamental ruff; =pronouns.possessive= mastery of combat has given =pronouns.objective= access to a sight older than sight.", "На психическом токарном станке с тонких, как веретёна, конечностей сняли жир. Узор радужек невозможно начертить в геометрии природного мира; повязка на глазах хранит эту тайну. Неотделимое от владельца оружие нематериально: оно спрядено из той же мысли, что и его «я». На шее красуется нарядный воротник. Мастерство боя открыло зрение древнее самого зрения." },
+                { "Fat was shorn from =pronouns.possessive= spindle-limbs on the psychic lathe. The irises of =pronouns.possessive= eyes are patterned on shapes that cannot be drawn in the geometries of the natural world. =pronouns.Possessive= weapon is immaterial but inseparable; it was spun from the same thoughtstuff as =pronouns.possessive= ego.", "На психическом токарном станке с тонких, как веретёна, конечностей сняли жир. Узор радужек невозможно начертить в геометрии природного мира. Неотделимое от владельца оружие нематериально: оно спрядено из той же мысли, что и его «я»." },
+                { "Fat was shorn from =pronouns.possessive= Spindle-limbs on the psychic lathe. The irises of =pronouns.possessive= eyes are patterned on shapes that cannot be drawn in the geometries of the natural world, and =pronouns.subjective= =verb:wear:afterpronoun= a blindfold to guard their secrets and mark =pronouns.possessive= ken. =pronouns.Possessive= weapon is immaterial but inseparable; it was spun from the same thoughtstuff as =pronouns.possessive= ego.", "На психическом токарном станке с веретенообразных конечностей сняли жир. Узор радужек невозможно начертить в геометрии природного мира. Повязка на глазах хранит его тайну и отмечает посвящённость. Неотделимое от владельца оружие нематериально: оно спрядено из той же мысли, что и его «я»." },
+                { "=pronouns.Possessive= hunch-back is meadowed in tattered robes the color of slate. Strands of matted chin hair splay against =pronouns.possessive= chapped lips, and =pronouns.possessive= eyes dart at nearish trinkets.", "Горбатую спину покрывают ветхие одежды сланцевого цвета. Пряди свалявшейся бороды топорщатся у потрескавшихся губ, а взгляд так и мечется к безделушкам поблизости." },
+                { "A body time-fit to living in the smalls of spiral roots is kept warm by a layer of symbiotic moss-fur. Bright, scanning eyes peer out the selfsame mask of =pronouns.possessive= minyan, making =pronouns.possessive= face a blazing portrait of togetherness- laced, burned, and painted to point.", "Тело, приспособленное к жизни в тесноте спиральных корней, согревает слой симбиотического мха. Яркие, внимательные глаза глядят из-под маски, общей для всей общины. Лицо становится пылающим портретом единства: переплетённым, обожжённым и до тонкости расписанным." },
+                { "=pronouns.Possessive= tendons were wound over ragwheels and sheathed in fiberglass. A bio-clock metronome causes =pronouns.possessive= muscles to spasm and eyes to snap at regular intervals, leveling out the intrusive Song, and recentering the concentration of =pronouns.possessive= mutant mind.", "Сухожилия намотаны на тряпичные колёса и заключены в стекловолокно. Метроном биологических часов через равные промежутки заставляет мышцы содрогаться, а глаза резко двигаться. Это глушит назойливую Песню и возвращает ясность мутантному разуму." },
+                { "her инсектоидный вид. Фартук Her окрашен всеми оттенками розового", "насекомоподобный вид. Фартук окрашен во все оттенки розового" },
+                { "her инсектоидный вид. Фартук Her окрашен всеми оттенками розового, коричневого и никелевого — палитра внутренностей машин и людей, — а из рукавов her, точно манжеты, торчат запасные провода.", "насекомоподобный вид. На фартуке вся радуга розового, бурого и никелевого: палитра машинных и человеческих потрохов. Из рукавов, как манжеты, торчат запасные провода." },
+                { "her ушами сверкает влажная кожа. Her позвоночник выгибается в ожидании своего кровавого изгиба", "ушами поблёскивает влажная кожа. Спина выгибается в ожидании изгиба, предначертанного кровью" },
+                { "а she pokes выдвигает her подбородок", "а подбородок выставлен вперёд" },
+                { "подражая her старейшинам. Полироль для дерева оставляет пятна на her руках", "подражая старейшинам. На руках пятна полироли для дерева" },
+                { "her ушами сверкает влажная кожа. Her позвоночник выгибается в ожидании своего кровавого изгиба, а she pokes выдвигает her подбородок, подражая her старейшинам. Полироль для дерева оставляет пятна на her руках, которые she struggles удерживают неподвижными.", "ушами поблёскивает влажная кожа. Спина выгибается в ожидании изгиба, предначертанного кровью. Подбородок выставлен вперёд, как у старейшин. На руках пятна полироли для дерева; изо всех сил приходится держать их неподвижно." },
+                { "her на психическом токарном станке. Радужная оболочка глаз her имеет форму", "на психическом токарном станке. Узор радужек повторяет фигуры" },
+                { "охраняющая их секреты. Her оружие нематериально", "хранящая эту тайну. Оружие нематериально" },
+                { "что и эго her. Вокруг her шеи she wears орнаментальный воротник; her мастерство боя дало her доступ к зрению", "что и его «я». На шее красуется нарядный воротник; мастерство боя открыло зрение" },
+                { "her на психическом токарном станке. Радужная оболочка глаз her имеет форму, которую невозможно нарисовать в геометрии мира природы, а she wears — повязка на глаза, охраняющая их секреты. Her оружие нематериально, но неотделимо; оно было создано из той же мысли, что и эго her. Вокруг her шеи she wears орнаментальный воротник; her мастерство боя дало her доступ к зрению, что древнее самого зрения.", "на психическом токарном станке. Узор радужек невозможно начертить в геометрии природного мира; повязка на глазах хранит эту тайну. Неотделимое от владельца оружие нематериально: оно спрядено из той же мысли, что и его «я». На шее красуется нарядный воротник. Мастерство боя открыло зрение древнее самого зрения." },
+                { "превращая her лицо в пылающий портрет единения — переплетенный", "превращая лицо в пылающий портрет единства: переплетённый" },
+                { "her миньяна, превращая her лицо в пылающий портрет единения — переплетенный, обожженный и расписанный до совершенства.", "общины. Лицо становится пылающим портретом единства: переплетённым, обожжённым и до тонкости расписанным." },
+                { "His сгорбленная спина укрыта лохматыми одеждами цвета сланца. Пряди спутанных волос на подбородке падают на потрескавшиеся губы his", "Горбатую спину покрывают ветхие одежды сланцевого цвета. Пряди свалявшейся бороды топорщатся у потрескавшихся губ" },
+                { "а глаза his устремляются на ближайшие безделушки", "а взгляд так и мечется к безделушкам поблизости" },
+                { "His сгорбленная спина укрыта лохматыми одеждами цвета сланца. Пряди спутанных волос на подбородке падают на потрескавшиеся губы his, а глаза his устремляются на ближайшие безделушки.", "Горбатую спину покрывают ветхие одежды сланцевого цвета. Пряди свалявшейся бороды топорщатся у потрескавшихся губ, а взгляд так и мечется к безделушкам поблизости." },
+                { "Her были намотаны на тряпичные колеса и покрыты стекловолокном. Метроном с биочасами вызывает спазм мышц her и щелканье глаз через определенные промежутки времени", "намотаны на тряпичные колёса и заключены в стекловолокно. Метроном биологических часов через равные промежутки заставляет мышцы содрогаться, а глаза резко двигаться" },
+                { "Her были намотаны на тряпичные колеса и покрыты стекловолокном. Метроном с биочасами вызывает спазм мышц her и щелканье глаз через определенные промежутки времени, выравнивая навязчивую Песню и возвращая концентрацию мутантного разума her.", "намотаны на тряпичные колёса и заключены в стекловолокно. Метроном биологических часов через равные промежутки заставляет мышцы содрогаться, а глаза резко двигаться. Это глушит назойливую Песню и возвращает ясность мутантному разуму." },
+                { "бороздят минеральную грязь. Капля желудочного потока плещется внутри its сферы желудка", "бороздят минеральный грунт. В шарообразном желудке плещется капля желудочного флюса" },
+                { "вызывая its инстинктивное вращение локального лей", "приводя в движение местную силовую линию" },
+                { "it, бороздят минеральную грязь. Капля желудочного потока плещется внутри its сферы желудка, вызывая its инстинктивное вращение локального лей.", "существа, бороздят минеральный грунт. В шарообразном желудке плещется капля желудочного флюса, приводя в движение местную силовую линию." },
+                { "his от соленого солнца и галогенных ламп опустевшего подземелья. Плащ His выпирает вокруг мешка для мусора", "от соляного солнца и галогенных ламп заброшенного подземелья. Под плащом топорщится мешок для лома" },
+                { "и ядро his напрягается от предвкушения погони", "а всё тело напряжено в предвкушении погони" },
+                { "his от соленого солнца и галогенных ламп опустевшего подземелья. Плащ His выпирает вокруг мешка для мусора, висящего на талии his, и ядро his напрягается от предвкушения погони.", "от соляного солнца и галогенных ламп заброшенного подземелья. Под плащом на поясе топорщится мешок для лома. Всё тело напряжено в предвкушении погони." },
+                { "а тело his S-образной формы колеблется по волнам воздуха. Оперение His ярко опалено сердоликовым дыханием", "а изгибающееся буквой S тело покачивается на волнах воздуха. Оперение ярко горит подпалинами от сердоликового дыхания" },
+                { "his, а тело his S-образной формы колеблется по волнам воздуха. Оперение His ярко опалено сердоликовым дыханием.", "существа, а изгибающееся буквой S тело покачивается на волнах воздуха. Оперение ярко горит подпалинами от сердоликового дыхания." },
+                { "his и выдающейся челюсти. Цвет также был высосан из his ирисов his запутанной родословной", "и выступающей челюсти. Причудливая родословная точно вымыла цвет из радужек" },
+                { "и his влажные розовые губы ловят свет и отбрасывают его обратно в резкой усмешке. His грудь выпячена вперёд в подражание his знатным предкам", "а влажные розовые губы вспыхивают на свету, кривясь в усмешке. Грудь выставлена колесом, как подобает знати" },
+                { "his и выдающейся челюсти. Цвет также был высосан из his ирисов his запутанной родословной, и his влажные розовые губы ловят свет и отбрасывают его обратно в резкой усмешке. His грудь выпячена вперёд в подражание his знатным предкам.", "и выступающей челюсти. Причудливая родословная точно вымыла цвет из радужек, а влажные розовые губы вспыхивают на свету, кривясь в усмешке. Грудь выставлена колесом, как подобает знати." },
+                { "Пара слюнявых морд щелкает друг друга за волосатые уши. His скакательные суставы расширены, чтобы выдерживать больший вес, чем his одноголовые сородичи, а he squeals", "Две слюнявые морды так и норовят цапнуть друг друга за волосатое ухо. Мощные скакательные суставы выдерживают больший вес, чем у одноголовых сородичей, а зверь визжит" },
+                { "his хоралистов священник поет стихи из Хроматических песнопений. Подчеркивающими жестами рук рукава мантии his распускаются в огромные паруса", "хора священник выводит стихи из Хроматических песнопений. Выразительные взмахи рук расправляют рукава рясы: те вздуваются, как паруса" },
+                { "his хоралистов священник поет стихи из Хроматических песнопений. Подчеркивающими жестами рук рукава мантии his распускаются в огромные паруса, раздуваясь от восторженного воздуха.", "хора священник выводит стихи из Хроматических песнопений. Выразительные взмахи рук расправляют рукава рясы: те вздуваются, как паруса на волне восторга." },
+                { "his и грудью his. He clasps поворотный нож и молоток для обработки кожи и металла.", "и широкой грудью. В руках — поворотный нож и молоток для работы с кожей и металлом." },
+                { "а на загривках волос на щеках his блестит пот. His руки в грязи и соли", "а на волосках щёк блестит пот. Руки покрыты коркой грязи и соли" },
+                { "his, а на загривках волос на щеках his блестит пот. His руки в грязи и соли.", "а на волосках щёк блестит пот. Руки покрыты коркой грязи и соли." },
+                { "а на загривках волос на щеках her блестит пот. Her руки в грязи и соли", "а на волосках щёк блестит пот. Руки покрыты коркой грязи и соли" },
+                { "her, а на загривках волос на щеках her блестит пот. Her руки в грязи и соли.", "а на волосках щёк блестит пот. Руки покрыты коркой грязи и соли." },
+                { "и из its пор выходит пищеварительная жидкость", "а из пор сочится пищеварительная жидкость" },
+                { "its. Сгоревший воздух попадает в радулу, и из its пор выходит пищеварительная жидкость.", "этого существа. По радуле проходит горячий воздух, а из пор сочится пищеварительная жидкость." },
+                { "her в одном из тысяч узоров верблюжьего народа. Her уши украшены позолоченными кольцами", "одним из тысячи узоров верблюжьего народа. В ушах поблёскивают позолоченные кольца" },
+                { "а ресницы стекают по her лицу", "а ресницы спускаются по лицу" },
+                { "как листья водяной лозы. На спине her горб влажного и здорового жира толкает центр массы her вверх", "словно листья водяной лозы. Упитанный горб на спине высоко поднимает центр тяжести" },
+                { "her в одном из тысяч узоров верблюжьего народа. Her уши украшены позолоченными кольцами, а ресницы стекают по her лицу, как листья водяной лозы. На спине her горб влажного и здорового жира толкает центр массы her вверх.", "одним из тысячи узоров верблюжьего народа. В ушах поблёскивают позолоченные кольца, а ресницы спускаются по лицу, словно листья водяной лозы. Упитанный горб на спине высоко поднимает центр тяжести." },
+                { "its брюшным баллоном, раздутым до размеров дирижабля из-за съеденного мусора it has.", "раздутым животом: проглоченный мусор раздувает его до размеров дирижабля." },
+                { "His козлиное шевеление преломляется на границах призмы зрения; his рогатая фигура предстаёт подложенной реальности", "Козлиные движения преломляются на грани видимого: рогатая фигура проступает за реальностью" },
+                { "His козлиное шевеление преломляется на границах призмы зрения; his рогатая фигура предстаёт подложенной реальности, словно сон в оттенках серого.", "Козлиные движения преломляются на грани видимого: рогатая фигура проступает за реальностью, словно чёрно-белый сон." },
+                { "а мохнатые руки машут непредсказуемыми движениями. His глаза полны каменного озорства", "а мохнатые руки то и дело взмахивают невпопад. В каменных глазах таится озорство" },
+                { "his опущенной морды, а мохнатые руки машут непредсказуемыми движениями. His глаза полны каменного озорства.", "опущенной морды, а мохнатые руки то и дело взмахивают невпопад. В каменных глазах таится озорство." },
+                { "his раздутые грудные мышцы и пристегивает сумку к бедру his. Копыта His испачканы неклассифицированной смесью крови", "вздутую грудь и держит сумку на бедре. Копыта в пятнах непонятно чьей крови" },
+                { "а слюна летит из блеющего рта his в пучок всклокоченных волос на подбородке", "а слюна из блеющего рта летит на клочковатую бороду" },
+                { "his раздутые грудные мышцы и пристегивает сумку к бедру his. Копыта His испачканы неклассифицированной смесью крови, а слюна летит из блеющего рта his в пучок всклокоченных волос на подбородке.", "вздутую грудь и держит сумку на бедре. Копыта в пятнах непонятно чьей крови. Слюна из блеющего рта летит на клочковатую бороду." },
+                { "its бесцветных рук; объекты вокруг it помещаются в незнакомые наборы.", "бесцветных рук, и всё вокруг поневоле складывается в незнакомые множества." },
+                { "His волосы сплелись в крысиное гнездо. He screams на языке his собственного изобретения.", "Волосы спутались в крысиное гнездо. Отшельник вопит на языке собственного изобретения." },
+                { "his больших и покатых плечах зверя и проводит свой вес в каштановых локонах. His кость и бархатные рога разветвляются на фракталы.", "широких покатых плечах зверя каштановыми локонами. Рога из кости и бархата ветвятся фракталами." },
+                { "He maneuvers под хитоном из вретища и заплетённой козьей шерсти. His оливковая кожа и соломенные волосы блестят от пыли Веретена.", "Он движется в тунике из мешковины и плетёной козьей шерсти. На оливковой коже и соломенных волосах поблёскивает пыль Веретена." },
+                { "her раздутые грудные мышцы и пристегивает сумку к бедру her. Копыта Her испачканы неклассифицированной смесью крови", "вздутую грудь и держит сумку на бедре. Копыта в пятнах непонятно чьей крови" },
+                { "а слюна мух летит из блеющего рта her в пучок всклокоченных волос на подбородке", "а слюна из блеющего рта летит на клочковатую бороду" },
+                { "her раздутые грудные мышцы и пристегивает сумку к бедру her. Копыта Her испачканы неклассифицированной смесью крови, а слюна мух летит из блеющего рта her в пучок всклокоченных волос на подбородке.", "вздутую грудь и держит сумку на бедре. Копыта в пятнах непонятно чьей крови. Слюна из блеющего рта летит на клочковатую бороду." },
+                { "his с чрезмерно открытой челюстью в асимметрии разочарования. His бровь придает мягкость his выцветшим глазам. He смотрит на his новорожденных со смесью резкой нежности и отвращения. Для him они — маленькие марионетки; их конечности должны быть скручены вокруг суставов с любовной точностью", "с тяжёлой челюстью и кривой гримасой разочарования. Нахмуренные брови лишают выцветшие глаза мягкости. Он глядит на новорождённых с резкой нежностью пополам с отвращением. Для него они всего лишь марионетки: их конечности надо с любовной точностью сгибать в суставах" },
+                { "his с чрезмерно открытой челюстью в асимметрии разочарования. His бровь придает мягкость his выцветшим глазам. He смотрит на his новорожденных со смесью резкой нежности и отвращения. Для him они — маленькие марионетки; их конечности должны быть скручены вокруг суставов с любовной точностью, иначе они раскроются по собственной воле, станут бесполезными и сломанными.", "с тяжёлой челюстью и кривой гримасой разочарования. Нахмуренные брови лишают выцветшие глаза мягкости. Он глядит на новорождённых с резкой нежностью пополам с отвращением. Для него они всего лишь марионетки: их конечности надо с любовной точностью сгибать в суставах, иначе те распрямятся по собственной воле, сломанные и ни на что не годные." },
+                { "her хоралистов священник поет стихи из Хроматических песнопений. Подчеркивающими жестами рук рукава мантии her распускаются в огромные паруса", "в окружении певчих жрица поёт стихи из Хроматических песнопений. От широких жестов рукава её мантии разворачиваются, словно огромные паруса" },
+                { "her хоралистов священник поет стихи из Хроматических песнопений. Подчеркивающими жестами рук рукава мантии her распускаются в огромные паруса, раздуваясь от восторженного воздуха.", "в окружении певчих жрица поёт стихи из Хроматических песнопений. От широких жестов рукава её мантии разворачиваются, словно огромные паруса, и вздуваются от восторженного дыхания." },
+                { "his в одном из тысяч узоров верблюжьего народа. His уши украшены позолоченными кольцами", "одним из тысячи узоров верблюжьего народа. В ушах поблёскивают позолоченные кольца" },
+                { "а ресницы стекают по his лицу", "а ресницы спускаются по лицу" },
+                { "как листья водяной лозы. На спине his горб влажного и здорового жира толкает центр массы his вверх", "словно листья водяной лозы. Упитанный горб на спине высоко поднимает центр тяжести" },
+                { "his в одном из тысяч узоров верблюжьего народа. His уши украшены позолоченными кольцами, а ресницы стекают по his лицу, как листья водяной лозы. На спине his горб влажного и здорового жира толкает центр массы his вверх.", "одним из тысячи узоров верблюжьего народа. В ушах поблёскивают позолоченные кольца, а ресницы спускаются по лицу, словно листья водяной лозы. Упитанный горб на спине высоко поднимает центр тяжести." },
+                { "his стройное тело по плечистому миру. Один глаз выходит за плоскость обнаженного лица his; отсутствие восприятия глубины могло бы снизить эффективность броска his", "стройное тело по миру, где всё будто состоит из сочленений. Один глаз выдаётся над голым лицом. Без объёмного зрения его броски были бы менее точными" },
+                { "если бы he не смог триангулировать цель с помощью his дубликатов", "если бы он не мог определять положение цели с помощью своих двойников" },
+                { "his стройное тело по плечистому миру. Один глаз выходит за плоскость обнаженного лица his; отсутствие восприятия глубины могло бы снизить эффективность броска his, если бы he не смог триангулировать цель с помощью his дубликатов.", "стройное тело по миру, где всё будто состоит из сочленений. Один глаз выдаётся над голым лицом. Без объёмного зрения его броски были бы менее точными, если бы он не мог определять положение цели с помощью своих двойников." },
+                { "а дельта опускающихся мышц живота застревает и поглощает материю в its соматические звездные связи. В its следе поднимается аркология беспорядочных фрагментов мира", "а дельта подныривающих мышц желудка захватывает вещество и впитывает его в звёздные связи тела. Следом вырастает аркология из перемешанных обломков мира" },
+                { "its квинкунс циклопических рук, а дельта опускающихся мышц живота застревает и поглощает материю в its соматические звездные связи. В its следе поднимается аркология беспорядочных фрагментов мира.", "пять исполинских рук, сложенных пятернёй, а дельта подныривающих мышц желудка захватывает вещество и впитывает его в звёздные связи тела. Следом вырастает аркология из перемешанных обломков мира." },
+                { "а существование детей доказывает господство сырого роста. Ритм his шагов не содержит закономерностей", "а само существование детей доказывает верховенство первозданного роста. В ритме его шагов нет никакого узора" },
+                { "his в жесте-поэме, в котором говорится, что чума - это всего лишь трансмутация, смерть - это лестница в жизнь, а существование детей доказывает господство сырого роста. Ритм his шагов не содержит закономерностей.", "в стихотворении из жестов: чума лишь превращение, смерть ведёт к жизни, а само существование детей доказывает верховенство первозданного роста. В ритме его шагов нет никакого узора." },
+                { "а существование детей доказывает господство сырого роста. От her исходит неприятный и едкий запах", "а само существование детей доказывает верховенство первозданного роста. Неприятный едкий запах следует за ней повсюду" },
+                { "her в жесте-поэме, говорящем, что чума - это всего лишь трансмутация, смерть - это лестница в жизнь, а существование детей доказывает господство сырого роста. От her исходит неприятный и едкий запах.", "в стихотворении из жестов: чума лишь превращение, смерть ведёт к жизни, а само существование детей доказывает верховенство первозданного роста. Неприятный едкий запах следует за ней повсюду." },
+                { "her стройное тело по плечистому миру. Один глаз выходит за плоскость обнаженного лица her; отсутствие восприятия глубины могло бы снизить эффективность броска her", "стройное тело по миру, где всё будто состоит из сочленений. Один глаз выдаётся над голым лицом. Без объёмного зрения её броски были бы менее точными" },
+                { "если бы she не смог триангулировать цель с помощью her дубликатов", "если бы она не могла определять положение цели с помощью своих двойников" },
+                { "her стройное тело по плечистому миру. Один глаз выходит за плоскость обнаженного лица her; отсутствие восприятия глубины могло бы снизить эффективность броска her, если бы she не смог триангулировать цель с помощью her дубликатов.", "стройное тело по миру, где всё будто состоит из сочленений. Один глаз выдаётся над голым лицом. Без объёмного зрения её броски были бы менее точными, если бы она не могла определять положение цели с помощью своих двойников." },
+                { "а губы his дрожат при чтении хроматической лигурии", "а губы его дрожат, пока он читает хроматическую литургию" },
+                { "his_ нарисованы шестерни и рондуры всех размеров, а губы his дрожат при чтении хроматической лигурии.", "нарисованы шестерни и кольца всех размеров, а губы его дрожат, пока он читает хроматическую литургию." },
+                { "her веретенообразных конечностей на психическом токарном станке. Радужная оболочка глаз her имеет форму форм", "её веретенообразных конечностей на мысленном токарном станке. Узор на радужках складывается из фигур" },
+                { "охраняющая их секреты и отмечающая her кен. Her оружие несущественно", "скрывающую их тайны и обозначающую пределы её познания. Её оружие бесплотно" },
+                { "her веретенообразных конечностей на психическом токарном станке. Радужная оболочка глаз her имеет форму форм, которые невозможно нарисовать в геометрии природного мира, а she wears — повязка на глазах, охраняющая их секреты и отмечающая her кен. Her оружие несущественно, но неотделимо; оно было создано из той же мысли, что и эго her.", "её веретенообразных конечностей на мысленном токарном станке. Узор на радужках складывается из фигур, невозможных в геометрии природного мира, а повязка на глазах скрывает их тайны и обозначает пределы её познания. Её оружие бесплотно, но неотделимо от неё: оно соткано из той же мысли, что и её «я»." },
+                { "Her и мускулистое туловище демонстрируют четкую человеческую нить", "По выразительному лицу и мускулистому торсу явно угадывается человеческая кровь" },
+                { "мерцающие заостренные уши и величавые рога her говорят о другой генетической цепочке", "подрагивающие острые уши и горделивые рога выдают другую ветвь её родословной" },
+                { "Her и мускулистое туловище демонстрируют четкую человеческую нить, но густой мех на пятнистых боках, мерцающие заостренные уши и величавые рога her говорят о другой генетической цепочке.", "По выразительному лицу и мускулистому торсу явно угадывается человеческая кровь, но густая шерсть на пятнистых боках, подрагивающие острые уши и горделивые рога выдают другую ветвь её родословной." },
+                { "а на загривках волос на щеках her блестит пот. Her руки покрыты грязью", "а на прядях волос у щёк блестит пот. Её руки покрыты засохшей грязью" },
+                { "her, а на загривках волос на щеках her блестит пот. Her руки покрыты грязью, кровью и солью.", "её, а на прядях волос у щёк блестит пот. Её руки покрыты засохшей грязью, кровью и солью." },
+                { "her корявой коричневой руке сжимается изогнутый железный жнец", "её узловатой смуглой руке зажат изогнутый железный серп" },
+                { "her корявой коричневой руке сжимается изогнутый железный жнец, с помощью которого she culls набухшие от влаги облатки из виридового растения, называемого водяной лозой.", "её узловатой смуглой руке зажат изогнутый железный серп, которым она срезает набухшие от влаги лепёшки с ярко-зелёной водяной лозы." },
+                { "its невероятных размеров обширной и плавучей волновой равниной Мограйи. Дождевая завеса из стекла струится поперек притока its фильтрующего материала", "невиданных размеров его вырастила обширная зыбкая равнина Мограйи. Завеса стеклянного дождя струится поперёк потока, из которого грот отфильтровывает пищу" },
+                { "its невероятных размеров обширной и плавучей волновой равниной Мограйи. Дождевая завеса из стекла струится поперек притока its фильтрующего материала, а за ним в виде измельченных кусков лежит поглощённая планета.", "невиданных размеров его вырастила обширная зыбкая равнина Мограйи. Завеса стеклянного дождя струится поперёк потока, из которого грот отфильтровывает пищу, а позади простираются перемолотые участки поглощённой планеты." },
+                { "his и выступающей челюсти. Цвет также был высосан из his ирисов his запутанным родом", "искривлённой спине и выступающей челюсти. Запутанная родословная точно вымыла цвет из его радужек" },
+                { "и his влажные розовые губы ловят свет и отбрасывают его обратно в резкой усмешке. He's напыщенный", "а влажные розовые губы вспыхивают на свету, кривясь в усмешке. Он важничает" },
+                { "подражая пэрству his и символу меча his", "словно олицетворяет титул и гербовый меч" },
+                { "his и выступающей челюсти. Цвет также был высосан из his ирисов his запутанным родом, и his влажные розовые губы ловят свет и отбрасывают его обратно в резкой усмешке. He's напыщенный, подражая пэрству his и символу меча his.", "искривлённой спине и выступающей челюсти. Запутанная родословная точно вымыла цвет из его радужек, а влажные розовые губы вспыхивают на свету, кривясь в усмешке. Он важничает, словно олицетворяет титул и гербовый меч." },
+                { "символика которого неизвестна. It послушно marches на паре хромированных поршней в направлении its конечной цели", "чьё значение неизвестно. Оно исправно шагает на двух хромированных поршнях к своей конечной цели" },
+                { "Its украшена оборчатым гребнем, символика которого неизвестна. It послушно marches на паре хромированных поршней в направлении its конечной цели.", "Цилиндрическая голова украшена волнистым гребнем, чьё значение неизвестно. Оно исправно шагает на двух хромированных поршнях к своей конечной цели." },
+                { "her мины загадочными узорами по земле. Когда her топографические инстинкты удовлетворены", "её мины по земле замысловатыми узорами. Когда чутьё подсказывает ей, что место найдено" },
+                { "открывается люк и she lays her взрывное яйцо", "открывается люк, и она откладывает взрывное яйцо" },
+                { "her мины загадочными узорами по земле. Когда her топографические инстинкты удовлетворены, открывается люк и she lays her взрывное яйцо.", "её мины по земле замысловатыми узорами. Когда чутьё подсказывает ей, что место найдено, открывается люк, и она откладывает взрывное яйцо." },
+                { "her и грудью her. She clasps поворотный нож и молоток для обработки кожи и металла.", "её обожжённым сажей фартуком и широкой грудью. В руках у неё поворотный нож и молоток для работы с кожей и металлом." },
+                { "S-образное живое существо. Its хитиновые диски заостряются до игольчатых кончиков пучками вдоль its спины", "существо, изогнутое буквой S. Вдоль его спины рядами торчат хитиновые пластинки с острыми, как иглы, кончиками" },
+                { "превосходя по численности даже its ноги на сотни", "и этих игл на сотни больше, чем ног" },
+                { "S-образное живое существо. Its хитиновые диски заостряются до игольчатых кончиков пучками вдоль its спины, превосходя по численности даже its ноги на сотни.", "существо, изогнутое буквой S. Вдоль его спины рядами торчат хитиновые пластинки с острыми, как иглы, кончиками, и этих игл на сотни больше, чем ног." },
+                { "he roams страна с his подчиненными", "он бродит по округе со своими прислужниками" },
+                { "he's постарел. Бородавок и весомее, чем his родственник, he roams страна с his подчиненными, закутанными в плащи, ищущими добычу, уязвимую к his психическим отклонениям.", "он дожил до старости. С мозгом в бородавках и грузнее сородичей, он бродит по округе с закутанными в плащи прислужниками в поисках добычи, уязвимой для его пси-способностей." },
+                { "но he looks готов упасть на четвереньки. His морда рычит", "но, кажется, вот-вот опустится на четвереньки. Морда оскалилась" },
+                { "а _his уши дергаются. He barks и his ответ из кожи племени гиены", "а уши подрагивают. Он лает, и гиены из его племени отвечают" },
+                { "he stands, но he looks готов упасть на четвереньки. His морда рычит, а _his уши дергаются. He barks и his ответ из кожи племени гиены.", "он стоит прямо, но, кажется, вот-вот опустится на четвереньки. Морда оскалилась, уши подрагивают. Он лает, и гиены из его племени отвечают." },
+                { "His вьющиеся рога прорезаны следами выветривания времени", "На загнутых рогах время вырезало свои письмена" },
+                { "His вьющиеся рога прорезаны следами выветривания времени, а he chews жвачку, не обращая внимания на беспорядок в бороде his.", "На загнутых рогах время вырезало свои письмена. Он жуёт жвачку, не обращая внимания на спутанную бороду." },
+                { "а her лапы стучат по земле от рабочего зуда", "а её лапы нетерпеливо постукивают по земле" },
+                { "her, а her лапы стучат по земле от рабочего зуда.", "неё, а её лапы нетерпеливо постукивают по земле." },
+                { "its крылья и навсегда приклеило их к its бокам в качестве второй кожи. Влажные гнойные зазубрины украшают пару одинаковых мушиных передних и средних ног", "крылья и навсегда приклеило их к бокам, словно вторую кожу. Передние и средние мушиные ноги покрыты влажными от гноя шипами" },
+                { "its крылья и навсегда приклеило их к its бокам в качестве второй кожи. Влажные гнойные зазубрины украшают пару одинаковых мушиных передних и средних ног, а третья скрючивается под задницей its, тощая и голая.", "крылья и навсегда приклеило их к бокам, словно вторую кожу. Передние и средние мушиные ноги покрыты влажными от гноя шипами, а под задом поджата третья пара, тощая и голая." },
+                { "как контурные маргиналии в Хроматических Песнопениях. His широкие плечи и трапеции несут отпечаток работы с паяльным лучом и эгисом — инструментами ремесла", "словно схемы на полях Хроматических песнопений. На широких плечах и мощной шее виден след работы с паяльным лучом и эгидой" },
+                { "his лицо, как контурные маргиналии в Хроматических Песнопениях. His широкие плечи и трапеции несут отпечаток работы с паяльным лучом и эгисом — инструментами ремесла, что служат и священным оружием.", "его лицо, словно схемы на полях Хроматических песнопений. На широких плечах и мощной шее виден след работы с паяльным лучом и эгидой: эти инструменты служат и священным оружием." },
+                { "her с тяжелыми веками янтарных глаз.", "её янтарные глаза с тяжёлыми веками." },
+                { "its стая ярких угрей скользит в поисках свободы.", "под её перепонкой стайка блестящих угрей извивается в поисках выхода." },
+                { "His желудок жирный и раздутый из-за свернувшейся гемолимфы, а his конечности сморщены и складчаты. He is сосуд метаморфического нумена сейчас; шрамы генома his яичницы-болтуньи покрывают his обвисшее тело яркими струпьями.", "Его сальный живот вздулся от свернувшейся гемолимфы, а конечности усохли и собрались в складки. Теперь он сосуд нумена превращений: шрамы взбаламученного генома проступают на обвисшем теле яркими струпьями." },
+                { "she longs хватает добычу her липкими передними лапами и перегрызает ее до костей.", "она жаждет схватить добычу липкими передними лапами и обглодать её до костей." },
+            };
+
+        private static bool TryTranslateCuratedCreatureDescription(string source, out string translated)
+        {
+            translated = source;
+            if (string.IsNullOrEmpty(source) || source.Length < 25 || source.Length > 750) return false;
+            if (CuratedCreatureDescriptions.TryGetValue(source, out string exact))
+            {
+                translated = exact;
+                return true;
+            }
+
+            // Preserve a leading journal marker and a single enclosing Qud color span.
+            int start = source[0] == '▶' ? 1 : 0;
+            int end = source.Length;
+            if (source.Length > start + 5 && source[start] == '{' && source[start + 1] == '{'
+                && source.EndsWith("}}", StringComparison.Ordinal))
+            {
+                int bar = source.IndexOf('|', start + 2);
+                if (bar > start + 2 && bar < start + 26)
+                {
+                    start = bar + 1;
+                    end -= 2;
+                }
+            }
+
+            if (start == 0 || !CuratedCreatureDescriptions.TryGetValue(source.Substring(start, end - start), out string inner))
+                return false;
+            translated = source.Substring(0, start) + inner + source.Substring(end);
+            return true;
+        }
+
+        // Whole lines observed in dialogue, engravings and chronicles. Key the
+        // repair to the original input so that later word substitutions cannot
+        // alter names, event dates, reputation values, or surviving color markup.
+        private static readonly Dictionary<string, string> CuratedDialogueAndChronicles =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "&y engulfing you melts through the floor! You fall to the level below.", "&y, охватив вас, прожигает пол! Вы падаете на уровень ниже." },
+                { "&y engulfing you melts through the floor", "&y, охватив вас, прожигает пол" },
+                { "&quot;An thou art swallowed by the Gyre, sing thee to the last.&quot;", "&quot;Коль поглотит тебя Вихрь, пой до последнего вздоха.&quot;" },
+                { "&quot;Ease the pain, addle the brain.&quot; Be careful when you chew witchwood bark.", "&quot;Боль уйдёт, разум помутится.&quot; Осторожнее, когда жуёте кору ведьминого дерева." },
+                { "&RWARNING: You have the Disable Zone Caching option enabled, this will cause massive memory use over time.", "&RВНИМАНИЕ: включён параметр «Отключить кэширование зон». Со временем игра будет расходовать всё больше памяти." },
+                { "<color=#0096FFFF>fresh water from the hookah here in your waterskin.", "<color=#0096FFFF>пресной воды из этого кальяна в свой бурдюк." },
+                { "<color=#B1C9C3FF>, and the Consortium of Phyta", "<color=#B1C9C3FF>, и Консорциум Фиты" },
+                { "<color=#77BFCFFF>Spindle rises above the fray and pierces the cloud-ribboned sky.", "<color=#77BFCFFF>Веретено возвышается над сумятицей и пронзает небо, исчерченное лентами облаков." },
+                { "<color=#77BFCFFF>Spindle rises above the fray and pierces the cloud-ribboned sky", "<color=#77BFCFFF>Веретено возвышается над сумятицей и пронзает небо, исчерченное лентами облаков" },
+                { "&amp;B[&amp;CVoice transmitting through panel&amp;B]&amp;y Be gone, wayfarer. This is no place for you.", "&amp;B[&amp;CГолос из панели&amp;B]&amp;y Ступай прочь, путник. Здесь тебе не место." },
+                { "<color=#B1C9C3FF>The жук has some witchwood bark. That's useful — it исцеляет you when you съесть it. Let's тОРГОВЛЯ for it.", "<color=#B1C9C3FF>У жука есть немного коры ведьминого дерева. Если её пожевать, она восстановит здоровье. Давайте выменяем её." },
+                { "<color=#B1C9C3FF>The тОРГОВЛЯ is uneven, so we'll have to pony up some money.", "<color=#B1C9C3FF>Обмен неравноценный, так что нам придётся доплатить." },
+                { "<color=#B1C9C3FF>We don't need this кинжал any more, so we can тОРГОВЛЯ it away.", "<color=#B1C9C3FF>Этот кинжал нам больше не нужен, так что можем его выменять." },
+                { "<color=#B1C9C3FF>This time you hit, but you оШИБКА to penetrate the bear's armor.", "<color=#B1C9C3FF>На этот раз вы попали, но не пробили броню медведя." },
+                { "<color=#B1C9C3FF>Whew! You killed the челюсть and earned some experience. It looks like they dropped a piece of экипировка, too.", "<color=#B1C9C3FF>Фух! Вы убили челюстекуса и получили немного опыта. Похоже, он ещё и обронил предмет снаряжения." },
+                { "<color=#B1C9C3FF>Let's not be rude. Говорить to the жук.", "<color=#B1C9C3FF>Не будем грубить. Поговорите с жуком." },
+                { "<color=#B1C9C3FF>You don't have enough water containers to carry that many drams! Do you want", "<color=#B1C9C3FF>В ваших ёмкостях не хватит места для такого количества драмов воды! Хотите" },
+                { "&W'Angels of whom you have heard, or of whose names you have heard'", "&W'Ангелы, о которых вы слышали или чьи имена знаете'" },
+                { "&W'Let me tell you the true power of a proper cloth'", "&W'Позвольте рассказать вам об истинной силе добротной ткани'" },
+                { "&W'Or have your garments failed you? Torn, ripped, tattered apart?'", "&W'Или ваша одежда вас подвела? Порвалась, износилась, разошлась по швам?'" },
+                { "&W'Spread the word of pants and peace'", "&W'Несите весть о штанах и мире'" },
+                { "&W'The galgalim? The seraphim? The cherubim? The erelim?'", "&W'Галгалимы? Серафимы? Херувимы? Эрелимы?'" },
+                { "&W'There are angels too within these vestments I wear'", "&W'И в этих одеждах, что я ношу, обитают ангелы'" },
+                { "&W'They have borne the weight of these legs and a billion billion others'", "&W'Они выдержали вес этих ног и миллиарда миллиардов других'" },
+                { "&mQ Girl&y, discovered it while rigging a long wave detector. Unfortunately, it's encrypted, and we do not have the means here to decrypt it. You may be of some help in this matter, however", "&mКью-Гёрл&y обнаружила это, когда настраивала длинноволновый детектор. К сожалению, сообщение зашифровано, а у нас нет средств его расшифровать. Возможно, вы сможете нам помочь" },
+                { "{{emote|*Barathrum heaves a great sigh upon the moist air of the control pit.*}} {{emote|*Barathrum stumbles to the floor with paws to his face.*}}", "{{emote|*Баратрум тяжело вздыхает во влажном воздухе командной ямы.*}} {{emote|*Баратрум падает на пол, закрыв лапами морду.*}}" },
+                { "▶{{emote|*Barathrum heaves a great sigh upon the moist air of the control pit.*}} {{emote|*Barathrum stumbles to the floor with paws to his face.*}}", "▶{{emote|*Баратрум тяжело вздыхает во влажном воздухе командной ямы.*}} {{emote|*Баратрум падает на пол, закрыв лапами морду.*}}" },
+                { "{{r|Now I confer upon myself sovereignty over the artifice of language, that the Other may possess sight of the path along which I lead my thralls. Toward Amaranth! O Deathless City! Whence my cloven-hoofed children dream themselves into being. Hear Mamon! Their beneficent Father! He who is wrought of his own dream stuff. Amaranthine Mamon. Amaranthine Father. Amaranthine dream. {{K|inscrutable ramblings inscrutable ramblings inscrutable ramblings inscrutable ramblings}} Yet feast upon the goat hearts!}}", "{{r|Отныне я дарую себе власть над искусством языка, дабы Иной узрел путь, коим я веду своих рабов. К Амаранту! О Бессмертный Град! Там мои раздвоеннокопытные дети во сне обретают бытие. Услышьте Мамона! Их благодетельного Отца! Того, кто сотворён из материи собственных снов. Амарантовый Мамон. Амарантовый Отец. Амарантовый сон. {{K|непостижимые бредни непостижимые бредни непостижимые бредни непостижимые бредни}} Но пируйте же козлиными сердцами!}}" },
+                { "▶{{r|Now I confer upon myself sovereignty over the artifice of language, that the Other may possess sight of the path along which I lead my thralls. Toward Amaranth! O Deathless City! Whence my cloven-hoofed children dream themselves into being. Hear Mamon! Their beneficent Father! He who is wrought of his own dream stuff. Amaranthine Mamon. Amaranthine Father. Amaranthine dream. {{K|inscrutable ramblings inscrutable ramblings inscrutable ramblings inscrutable ramblings}} Yet feast upon the goat hearts!}}", "▶{{r|Отныне я дарую себе власть над искусством языка, дабы Иной узрел путь, коим я веду своих рабов. К Амаранту! О Бессмертный Град! Там мои раздвоеннокопытные дети во сне обретают бытие. Услышьте Мамона! Их благодетельного Отца! Того, кто сотворён из материи собственных снов. Амарантовый Мамон. Амарантовый Отец. Амарантовый сон. {{K|непостижимые бредни непостижимые бредни непостижимые бредни непостижимые бредни}} Но пируйте же козлиными сердцами!}}" },
+                { "{{y|Живи и пей, водобрат. ----- Your reputation with the Fellowship \"Wardens is 100. Une can award an additional 100 reputation.\"}}", "{{y|Живи и пей, водобрат. ----- Твоя репутация в Товариществе Стражей: 100. Унэ может прибавить ещё 100.}}" },
+                { "{{y|Живи и пей, водобрат. ----- Ваш reputation with the Fellowship \"Wardens is 100. Une can award an additional 100 reputation.\"}}", "{{y|Живи и пей, водобрат. ----- Твоя репутация в Товариществе Стражей: 100. Унэ может прибавить ещё 100.}}" },
+                { "&yYou collect 1 dram of &Bfresh water&y from the hookah to the southeast in your camel bladder.", "&yВы набрали 1 драм &Bпресной воды&y из кальяна к юго-востоку в бурдюк." },
+                { "&yВы подобрали 1 драм &Bпресной воды&y из hookah to the southeast in your camel bladder.", "&yВы набрали 1 драм &Bпресной воды&y из кальяна к юго-востоку в бурдюк." },
+                { "On the 29th Киса Укс , you arrive at the village", "29-го числа месяца Киса Укс вы прибываете в деревню" },
+                { "foulness of Suxerпатер I was revealed to the people", "О гнусных делах Суксерпатера I стало известно жителям" },
+                { "foulness of Суксерпатер I was revealed to the people", "О гнусных делах Суксерпатера I стало известно жителям" },
+                { "locations of Girsh lairs, sultans they admire or despise, and gossip that's about them", "расположении логов Гирша, султанах, которых они почитают или презирают, и слухах о самой фракции" },
+                { "местоположениях Girsh lairs, sultans they admire or despise, and gossip that's about them", "расположении логов Гирша, султанах, которых они почитают или презирают, и слухах о самой фракции" },
+                { "{{C|The Gyre wights}} are interested in sharing secrets about the locations of Girsh lairs, the locations of nephilims, and sultans they admire or despise.\n\n{{C|The Gyre wights}} are interested in learning about the locations of Girsh lairs, sultans they admire or despise, and gossip that's about them.", "{{C|Умертвия Вихря}} готовы поделиться сведениями о логовах Гирша, местах обитания нефилимов и султанах, которых они почитают или презирают.\n\n{{C|Умертвия Вихря}} хотят узнать о логовах Гирша, об этих султанах и о слухах про самих умертвий." },
+                { "Умертвия Вихря заинтересованы в обмене секретами о расположении of Girsh lairs, the locations of nephilims, and sultans they admire or despise.\n\nУмертвия Вихря хотят узнать больше о: местоположениях Girsh lairs, sultans they admire or despise, and gossip that's about them.", "{{C|Умертвия Вихря}} готовы поделиться сведениями о логовах Гирша, местах обитания нефилимов и султанах, которых они почитают или презирают.\n\n{{C|Умертвия Вихря}} хотят узнать о логовах Гирша, об этих султанах и о слухах про самих умертвий." },
+                { "дети Мамон заинтересованы в обмене секретами о расположении of goatfolk settlements, locations in the jungle, and sultans they admire or despise.\n\nдети Мамон хотят узнать больше о: местоположениях goatfolk settlements, sultans they admire or despise, and gossip that's about them.", "Дети Мамона готовы поделиться сведениями о поселениях козлоногих, местах в джунглях и султанах, которых они почитают или презирают.\n\nИм интересны сведения о поселениях козлоногих, об этих султанах и слухи о самих Детях Мамона." },
+                { "дети Мамон заинтересованы в обмене секретами о расположении \"goatfolk settlements, locations in the jungle, and sultans they admire or despise.\"\n\nдети Мамон хотят узнать больше о: местоположениях поселения козлоногих, султаны, которых они почитают или презирают, и слухи о них.", "Дети Мамона готовы поделиться сведениями о поселениях козлоногих, местах в джунглях и султанах, которых они почитают или презирают.\n\nИм интересны сведения о поселениях козлоногих, об этих султанах и слухи о самих Детях Мамона." },
+                { "Efumboya Ka penned the influential cookbook, {{|&gОбжигающий: Steely Death Chute}}.", "Эфумбоя Ка написал знаменитую поваренную книгу «{{|&gОбжигающий стальной жёлоб смерти}}»." },
+                { "Efumboya Ka penned the influential cookbook, {{|&gОбжигающий: Steely Смерть Жёлоб}}.", "Эфумбоя Ка написал знаменитую поваренную книгу «{{|&gОбжигающий стальной жёлоб смерти}}»." },
+                { "In the month of Iyur Ut of 1002, Efumboya Ka penned the influential cookbook, {{|&gОбжигающий: Steely Death Chute}}.", "В месяце Июр Ут 1002 года Эфумбоя Ка написал знаменитую поваренную книгу «{{|&gОбжигающий стальной жёлоб смерти}}»." },
+                { "В месяце Июре Ут 1002 года, Efumboya Ka penned the influential cookbook, {{|&gОбжигающий: Steely Смерть Жёлоб}}…", "В месяце Июр Ут 1002 года Эфумбоя Ка написал знаменитую поваренную книгу «{{|&gОбжигающий стальной жёлоб смерти}}»." },
+                { "At a remote library near Teshan, Efumboya Ka met with a group of tongueless kippers and together they penned the beloved cookbook {{|&gОбжигающий: Steely Death Chute}}.", "В глухой библиотеке близ Тешана Эфумбоя Ка встретил безъязыких рыбокопов. Вместе они написали прославленную поваренную книгу «{{|&gОбжигающий стальной жёлоб смерти}}»." },
+                { "At a remote library near Teshan, Efumboya Ka met with a group of tongueless kippers and together they penned the beloved cookbook {{|&gОбжигающий: Steely Смерть Жёлоб}}.", "В глухой библиотеке близ Тешана Эфумбоя Ка встретил безъязыких рыбокопов. Вместе они написали прославленную поваренную книгу «{{|&gОбжигающий стальной жёлоб смерти}}»." },
+                { "Efumboya Ka penned the influential cookbook, {{|&gКипящий with Congealed Love}}.", "Эфумбоя Ка написал знаменитую поваренную книгу «{{|&gКипящая застывшая любовь}}»." },
+                { "Efumboya Ka penned the influential cookbook, {{|&gКипящий with Застывшая любовь}}.", "Эфумбоя Ка написал знаменитую поваренную книгу «{{|&gКипящая застывшая любовь}}»." },
+                { "In the month of Iyur Ut of 1002, Efumboya Ka penned the influential cookbook, {{|&gКипящий with Congealed Love}}.", "В месяце Июр Ут 1002 года Эфумбоя Ка написал знаменитую поваренную книгу «{{|&gКипящая застывшая любовь}}»." },
+                { "В месяце Июре Ут 1002 года, Efumboya Ka penned the influential cookbook, {{|&gКипящий with Застывшая любовь}}…", "В месяце Июр Ут 1002 года Эфумбоя Ка написал знаменитую поваренную книгу «{{|&gКипящая застывшая любовь}}»." },
+                { "At a remote library near Teshan, Efumboya Ka met with a group of tongueless kippers and together they penned the beloved cookbook {{|&gКипящий with Congealed Love}}.", "В глухой библиотеке близ Тешана Эфумбоя Ка встретил безъязыких рыбокопов. Вместе они написали прославленную поваренную книгу «{{|&gКипящая застывшая любовь}}»." },
+                { "At a remote library near Teshan, Efumboya Ka met with a group of tongueless kippers и together they penned the beloved cookbook {{|&gКипящий с Застывшей любовью}}", "В глухой библиотеке близ Тешана Эфумбоя Ка встретил безъязыких рыбокопов. Вместе они написали прославленную поваренную книгу «{{|&gКипящая застывшая любовь}}»." },
+                { "Woe to Cozca-Ci, легендарный croc, who supports attacking grains", "Горе Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна" },
+                { "Woe to Cozca-Ci, легендарный croc, who supports attacking grains of the earth!}}", "Горе Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!" },
+                { "Woe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"}}", "Горе Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!" },
+                { "Это открытый портал из сложенного камня.\n\n{{C|Engraved: This object is engraved with a scene from the history of the village {{M|Hamrid}}:}}\n\nWoe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"}}", "Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Хамрид}}:}}\n\nГоре Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!" },
+                { "Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Hamrid}}:}}\n\nWoe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"}}", "Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Хамрид}}:}}\n\nГоре Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!" },
+                { "{{y|Это открытый портал из сложенного камня.\n\n{{C|Engraved: This object is engraved with a scene from the history of the village {{M|Hamrid}}:}}\n\nWoe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"}}\n\n\n{{Y|Perfect}}}}", "{{y|Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Хамрид}}:}}\n\nГоре Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!\n\n\n{{Y|Невредим}}}}" },
+                { "{{y|Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Hamrid}}:}}\n\nWoe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"}}\n\n\n{{Y|Невредим}}}}", "{{y|Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Хамрид}}:}}\n\nГоре Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!\n\n\n{{Y|Невредим}}}}" },
+                { "{{y|Это открытый портал из сложенного камня.\n\n{{C|Engraved: This object is engraved with a scene from the history of the village {{M|Hamrid}}:}}\n\nWoe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"}}\n\n{{Y|Невредим}}}}", "{{y|Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Хамрид}}:}}\n\nГоре Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!\n\n{{Y|Невредим}}}}" },
+                { "{{y|Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Hamrid}}:}}\n\nWoe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"}}\n\n{{Y|Невредим}}}}", "{{y|Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Хамрид}}:}}\n\nГоре Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!\n\n{{Y|Невредим}}}}" },
+                { "Woe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"", "Горе Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!" },
+                { "Это открытый портал из сложенного камня.\n\n{{C|Engraved: This object is engraved with a scene from the history of the village {{M|Hamrid}}:}}\n\nWoe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"", "Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Хамрид}}:}}\n\nГоре Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!" },
+                { "Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Hamrid}}:}}\n\nWoe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"", "Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Хамрид}}:}}\n\nГоре Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!" },
+                { "{{y|Это открытый портал из сложенного камня.\n\n{{C|Engraved: This object is engraved with a scene from the history of the village {{M|Hamrid}}:}}\n\nWoe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"\n\n{{Y|Perfect}}}}", "{{y|Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Хамрид}}:}}\n\nГоре Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!\n\n{{Y|Невредим}}}}" },
+                { "{{y|Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Hamrid}}:}}\n\nWoe to Cozca-Ci, легендарный croc, who supports attacking grains \"земля!\"\n\n{{Y|Невредим}}}}", "{{y|Это открытый портал из сложенного камня.\n\n{{C|Гравировка: этот объект украшен сценой из истории деревни {{M|Хамрид}}:}}\n\nГоре Козке-Ци, легендарному крокодилу, который призывает нападать на зёрна земли!\n\n{{Y|Невредим}}}}" },
+            };
+
+        // A recipe can wrap after "it's" or "enhanced" and add an &y control
+        // on the next line. Only these known effects are safe to rephrase.
+        private static readonly System.Text.RegularExpressions.Regex CookedMutationEffect =
+            new System.Text.RegularExpressions.Regex(
+                @"Can use (?<ability>Pyrokinesis|Freezing Ray|Ice Breath) at level (?<level>\d{1,2}(?:-\d{1,2})?)\. If you already have \k<ability>, it's(?:[ ]|(?<br>\r?\n&y))(?:(?:enhanced(?:[ ]|(?<br>\r?\n&y)))|(?:усиленный ))by (?<bonus>\d{1,2}(?:-\d{1,2})?) (?:levels?\b|выравнивает(?:ов)?)(?<period>\.)?",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        private static string PolishCookedEffects(string text)
+        {
+            if (text.IndexOf("Can use ", StringComparison.Ordinal) >= 0)
+                text = CookedMutationEffect.Replace(text, m =>
+                {
+                    string ability = m.Groups["ability"].Value == "Pyrokinesis" ? "Пирокинез"
+                        : m.Groups["ability"].Value == "Freezing Ray" ? "Замораживающий луч" : "Дыхание льда";
+                    string bonus = m.Groups["bonus"].Value;
+                    int numeral = int.Parse(bonus.Substring(bonus.LastIndexOf('-') + 1));
+                    string form = numeral % 100 >= 11 && numeral % 100 <= 14 ? "уровней"
+                        : numeral % 10 == 1 ? "уровень"
+                        : numeral % 10 >= 2 && numeral % 10 <= 4 ? "уровня" : "уровней";
+                    string separator = m.Groups["br"].Success ? m.Groups["br"].Value : " ";
+                    return "Даёт способность «" + ability + "» уровня " + m.Groups["level"].Value
+                        + "." + separator + "Если способность уже есть, её уровень повышается на "
+                        + bonus + " " + form + ".";
+                });
+            if (text.IndexOf("to saves vs. forced movement, knockdown, and being restrained", StringComparison.Ordinal) >= 0)
+                text = text.Replace("to saves vs. forced movement, knockdown, and being restrained",
+                    "к спасброскам против принудительного перемещения, сбивания с ног и обездвиживания");
+            if (text.IndexOf("Whenever you phase in, you beguile a creature as per Beguiling at rank ", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Whenever you phase in, you beguile a creature as per Beguiling at rank ",
+                    "Всякий раз, когда вы возвращаетесь в обычную фазу, вы очаровываете существо, как способностью «Очарование» ранга ")
+                    .Replace("for the duration of this effect.", "до окончания действия эффекта.");
+            if (text.IndexOf("«Очарование» ранга ", StringComparison.Ordinal) >= 0)
+                text = text.Replace("for the duration of this effect.", "до окончания действия эффекта.");
+            return text;
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex NonWaterRitualKinship = new System.Text.RegularExpressions.Regex(
+            @",\s+(?<liquid>oil|blood|slime)-(?<kin>brother|sister|sib)(?=[.!?,;\s]|$)",
+            System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        // Checked against the installed Skills.xml; do not retranslate matched mechanics.
+        private static readonly Dictionary<string, string> CuratedSkillDescriptions =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "Whenever you hit with a cudgel, there's a 50% chance to daze your opponent (-4 int, -4 agi, -10 movespeed) for 3-4 rounds. If you daze a dazed opponent, they're stunned for 1 round instead (cannot take actions and 0 DV).", "При попадании дубиной с шансом 50% вы ошеломляете противника на 3–4 раунда (−4 к Интеллекту, −4 к Ловкости и −10 к скорости перемещения). Повторное ошеломление вместо этого оглушает цель на 1 раунд: она не может действовать, а её УК падает до 0." },
+                { "Activated; cooldown 100. For the next 5 rounds, your chance to daze with cudgel attacks is 100% and Slam has no cooldown. To use Demolish, Slam must be off cooldown, and using Demolish puts Slam on cooldown.", "Активируемый навык. Перезарядка: 100 раундов.\nВ течение 5 раундов попадания дубиной гарантированно ошеломляют цель, а «Мощный удар» не требует перезарядки. «Сокрушение» можно применить, только если «Мощный удар» готов. Применение «Сокрушения» запускает его перезарядку." },
+                { "As long as your target is flaming, luminous, or phosphorescent, Sure Fire is upgraded to Beacon Fire. Beacon Fire shots are also treated as critical hits.", "Пока цель горит, светится или фосфоресцирует, «Верный огонь» превращается в «Огонь по маяку». Попадания «Огнём по маяку» считаются критическими." },
+                { "As long as your target is surrounded by 6 or more solid obstacles, Suppressive Fire is upgraded to Flattening Fire. Flattening Fire also knocks your target prone and disarms them.", "Если цель окружена как минимум 6 твёрдыми препятствиями, «Подавляющий огонь» превращается в «Сглаживающий огонь». Он также сбивает цель с ног и обезоруживает её." },
+                { "You are skilled at multiweapon fighting. Your chance to attack with offhand weapons is increased.", "Вы умеете сражаться с оружием в нескольких руках. Шанс атаковать оружием в дополнительных руках увеличивается." },
+                { "Activated; cooldown 15. Aggressive stance: Make an attack against all adjacent opponents. Defensive stance: Push all adjacent creatures back 1 space and attempt to trip opponents (strength/agility save; difficulty 30). Dueling stance: Attack an opponent and attempt to disarm them (strength save; difficulty 25 + your Agi modifier). The attack is guaranteed to hit and penetrate at least once.", "Активируемый навык. Перезарядка: 15 раундов.\nАгрессивная стойка: атакуйте всех соседних противников.\nЗащитная стойка: оттолкните всех соседних существ на 1 клетку и попытайтесь сбить противников с ног (спасбросок Силы или Ловкости, сложность 30).\nДуэльная стойка: атакуйте противника и попытайтесь его обезоружить (спасбросок Силы, сложность 25 + модификатор Ловкости). Атака гарантированно попадает и пробивает броню хотя бы один раз." },
+                { "You are 5% more likely to score critical hits with pistols (standard chance is 5%).", "Шанс критического попадания из пистолета увеличивается на 5 процентных пунктов. Базовый шанс — 5%." },
+                { "For the next three rounds, you automatically block all incoming melee attacks (may not be used with bucklers).", "Следующие 3 раунда вы автоматически блокируете все атаки ближнего боя. Навык недоступен с баклером." },
+                { "You make an attack with a short blade in your primary hand, looking for a weak spot in your opponent's armor. If you hit, you penetrate exactly once and hobble them (-50% movespeed for 16-20 rounds).", "Вы атакуете коротким клинком в основной руке, целясь в слабое место брони. При попадании вы пробиваете броню ровно один раз и снижаете скорость перемещения противника на 50% на 16–20 раундов." },
+                { "You may block an additional attack per round per shield.", "Каждый щит может заблокировать на одну атаку за раунд больше." },
+                { "Whenever you make an offhand attack with a short blade, you immediately make another attack with that same weapon. Flurry attacks do not trigger this.", "Атакуя коротким клинком во вспомогательной руке, вы сразу наносите ещё один удар тем же оружием. Атаки «Шквала» не вызывают этот эффект." },
+                { "Whenever you disassemble an item, you have a 25% chance to learn how to build the item. If the item was modded, you also have a 15% chance per mod to learn the mod.", "При разборе предмета с шансом 25% вы узнаёте, как его собрать. Если у предмета есть модификации, для каждой из них есть отдельный шанс 15% узнать, как её установить." },
+                { "Activated; cooldown 30. Axe attack. If you hit and penetrate, you dismember one of their limbs at random and they start bleeding (1-2 damage per turn. toughness save; difficulty 35). Additionally, your axe attacks that penetrate have a percentage chance to dismember: 3% for one-handed axes and 6% for two-handed axes.", "Активируемый навык. Перезарядка: 30 раундов. Если удар топором попадает и пробивает броню, вы отсекаете случайную конечность, и у цели начинается кровотечение (1–2 урона за ход; спасбросок Стойкости, сложность 35). Любой пробивший броню удар топором тоже может отсечь конечность: шанс 3% для одноручного топора и 6% для двуручного." },
+                { "Heads are added to the list of possible limbs you can dismember. Chopping off the only head of a creature kills them instantly. If the creature has multiple heads, they start bleeding profusely (2-3 damage per turn. toughness save; difficulty 35).", "«Расчленить» может отсекать и головы. Потеря единственной головы мгновенно убивает существо. Если голов несколько, начинается сильное кровотечение (2–3 урона за ход; спасбросок Стойкости, сложность 35)." },
+                { "Activated; cooldown 100. You enter a blood frenzy, and for 5 rounds your chance to dismember with axe attacks is 100%. To use Berserk, Dismember must be off cooldown, and using Berserk puts Dismember on cooldown.", "Активируемый навык. Перезарядка: 100 раундов.\nНа 5 раундов вы впадаете в ярость, и шанс отсечь конечность ударом топора вырастает до 100%. «Берсерк!» можно применить, только если «Расчленить» уже восстановился. Применение «Берсерка!» запускает перезарядку «Расчленить»." },
+                { "You spend a turn to draw a bead on a target and mark it. Whenever you fire at a marked target with a bow or rifle, your agility is treated as if it were 2 points higher for the purpose of determining your accuracy. You may only mark one target at a time. Targets get unmarked if you lose vision of them.", "Вы тратите один ход, чтобы прицелиться и отметить противника. При стрельбе по нему из лука или винтовки точность рассчитывается так, словно ваша Ловкость на 2 пункта выше. Одновременно можно отметить только одну цель. Если потеряете её из виду, метка исчезнет." },
+                { "As long as your target can't see or hear any faction allies, Wounding Fire is upgraded to Disorienting Fire. Disorienting Fire also reduces your target's DV and MA by 4.", "Если цель не видит и не слышит ни одного союзника по фракции, «Ранящий огонь» превращается в «Дезориентирующий огонь». Он дополнительно снижает Уклонение и ментальную броню цели на 4." },
+                { "You can butcher fresh ingredients and other usable parts from animal corpses.", "Вы можете добывать свежие ингредиенты и другие полезные материалы, разделывая туши животных." },
+                { "Activated; cooldown 10. You make an attack with a cudgel at an adjacent opponent. If you hit, you automatically daze them for 3-4 rounds. Dazing a dazed opponent stuns them. Conking a stunned opponent instead knocks them unconscious for 30-40 rounds (unconscious opponents wake up dazed when they take damage).", "Активируемый навык. Перезарядка: 10 раундов.\nВы бьёте дубиной по соседнему противнику. При попадании цель ошеломлена на 3–4 раунда. Повторное ошеломление оглушает цель. Удар по уже оглушённой цели лишает её сознания на 30–40 раундов. Если бессознательная цель получает урон, она приходит в себя ошеломлённой." },
+                { "Whenever you begin the water ritual with a new creature, you gain 25 bonus reputation. If you purchase this power after you treat with a creature, you gain 25 bonus reputation the next time you treat with them.", "Первый водный ритуал с каждым существом приносит 25 дополнительных очков репутации. Если вы освоили навык уже после ритуала с этим существом, бонус начислится при следующем ритуале с ним." },
+                { "You may choose not to make offhand attacks in exchange for mastery with a single weapon.", "Вы можете отказаться от атак оружием во вспомогательной руке, чтобы лучше владеть одним оружием." },
+                { "Whenever you score a critical hit with a melee weapon while single-weapon fighting, the cooldowns of up to two random weapon or shield skills are immediately refreshed.", "В режиме боя одним оружием критическое попадание оружием ближнего боя сразу завершает перезарядку до двух случайных навыков оружия или щита." },
+                { "Activated; cooldown 15. Aggressive stance: Lunge through an empty space at an opponent and attack with +2 to your penetration roll. You must move through the empty space. Defensive stance: Attack an opponent then lunge backward 2 spaces. Dueling stance: Attack an opponent with +1 to your penetration roll. The attack is guaranteed to hit and penetrate at least once.", "Активируемый навык. Перезарядка: 15 раундов.\nАгрессивная стойка: преодолейте пустую клетку и атакуйте противника с бонусом +2 к броску пробития.\nЗащитная стойка: атакуйте противника, затем отступите на 2 клетки.\nДуэльная стойка: атакуйте с бонусом +1 к броску пробития. Атака гарантированно попадёт и пробьёт броню хотя бы один раз." },
+                { "Your penetration bonus in aggressive stance is increased to +2, but your to-hit penalty is increased to -3.", "В агрессивной стойке бонус к броску пробития увеличивается до +2, а штраф к точности попадания вырастает до −3." },
+                { "Activated; cooldown 100. For the next 10 rounds, Lunge and Swipe have no cooldown.", "Активируемый навык. Перезарядка: 100 раундов. Следующие 10 раундов «Выпад» и «Взмах» не требуют перезарядки." },
+            };
+
+        private static string RitualDramUnit(string amount)
+        {
+            int.TryParse(amount, out int count);
+            int last = count % 10, lastTwo = count % 100;
+            return lastTwo >= 11 && lastTwo <= 14 ? "драмов" :
+                last == 1 ? "драм" : last >= 2 && last <= 4 ? "драма" : "драмов";
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex RitualDramInLabel =
+            new System.Text.RegularExpressions.Regex(
+                @"(?<=\[начать водный ритуал; )(?<amt>\d+) драм(?:а|ы|ов)?(?= (?:воды|масла|крови|слизи)\])",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        // Exact XML ability paragraphs; retain the UI stance color tag.
+        private static readonly Dictionary<string, string> CuratedAbilityDescriptions =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "You move fast and leave behind a fiery exhaustfor a short duration.", "Вы быстро бежите, ненадолго оставляя за собой огненный след." },
+                { "{{W|Aggressive stance}}: Lunges through an empty space at an opponent and attacks with +2 to your penetration roll. You must lunge through the empty space.", "{{W|Агрессивная стойка}}: Выпад через пустую клетку с атакой противника. К броску пробития прибавляется +2. Между вами и целью должна быть пустая клетка." },
+                { "{{W|Defensive stance}}: Attacks an opponent then lunges backward 2 spaces.", "{{W|Защитная стойка}}: Атакуете противника, затем отступаете на 2 клетки." },
+                { "{{W|Dueling stance}}: Attacks an opponent with +1 to your penetration roll. The attack is guaranteed to hit and penetrate at least once.", "{{W|Дуэльная стойка}}: Атакуете противника с бонусом +1 к броску пробития. Атака гарантированно попадает и пробивает броню хотя бы один раз." },
+                { "{{W|Aggressive stance}}: Makes an attack against all adjacent opponents.", "{{W|Агрессивная стойка}}: Атакуете всех соседних противников." },
+                { "{{W|Defensive stance}}: Pushes all adjacent creatures back 1 space and attempts to trip opponents. (Strength / Agility save; difficulty 30)", "{{W|Защитная стойка}}: Отталкиваете всех соседних существ на 1 клетку и пытаетесь сбить противников с ног (спасбросок Силы или Ловкости, сложность 30)." },
+                { "{{W|Dueling stance}}: Attacks an opponent and attempts to disarm them (Strength save; difficulty 25 + Agility modifier). The attack is guaranteed to hit and penetrate at least once.", "{{W|Дуэльная стойка}}: Атакуете противника и пытаетесь его обезоружить (спасбросок Силы, сложность 25 + модификатор Ловкости). Атака гарантированно попадает и пробивает броню хотя бы один раз." },
+            };
+
+        // The game builds these tooltips before translation. Keep its paragraph
+        // separators, markup and numeric stats; only replace a recognized tooltip.
+        private static readonly System.Text.RegularExpressions.Regex AbilityParagraphBreak =
+            new System.Text.RegularExpressions.Regex(@"((?:\\n|\r?\n)+)", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex AbilityNumericText =
+            new System.Text.RegularExpressions.Regex(@"\A(?:Each round, there is a (?<fly>[0-9]{1,6})% chance you crash to the ground\.|There is a (?<swoop>[0-9]{1,6})% chance you crash to the ground \(doubled if your attack is blocked by a shield\)\.|You gain total visibility in a radius of (?<radar>[0-9]{1,6}) around you, blocked only by force fields and spacetime anomalies\.|Cooldown: (?<cooldown>[0-9]{1,6}) rounds?)\z", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly System.Text.RegularExpressions.Regex AbilityImplantText =
+            new System.Text.RegularExpressions.Regex(
+                @"\A(?:You gain \+(?<quick>[0-9]{1,6}) Quickness for (?<quickDuration>[0-9]{1,6}) rounds?, then you become sluggish for 10 rounds\.|"
+                + @"Gain \+(?<agility>[0-9]{1,6}) Agility and \+(?<move>[0-9]{1,6}) move speed for (?<nightDuration>[0-9]{1,6})(?: rounds?){1,2}\.|"
+                + @"You choose one creature in line of sight\. All other creatures are put into stasis fields for (?<entangle>[0-9]{1,6}) rounds?\.|"
+                + @"Creates up to (?<coverage>[0-9]{1,6}) squares of stasis field that last for (?<stasis>[0-9]{1,6}(?:[-–][0-9]{1,6})?) rounds?\.|"
+                + @"You generate (?<decoys>a|[0-9]{1,6}) holographic decoys? of yourself\.|"
+                + @"Range: (?<range>[0-9]{1,6})|(?<draw>Low|Medium|High) charge draw per round\.)\z",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static string AbilityCount(string value, string one, string few, string many)
+        {
+            int n = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+            return value + " " + (n % 100 >= 11 && n % 100 <= 14 ? many :
+                n % 10 == 1 ? one : n % 10 >= 2 && n % 10 <= 4 ? few : many);
+        }
+
+        private static string AbilityRounds(string value) => AbilityCount(value, "раунд", "раунда", "раундов");
+
+        private static bool TryTranslateImplantParagraph(string source, out string translated)
+        {
+            translated = null;
+            var m = AbilityImplantText.Match(source);
+            if (!m.Success) return false;
+            if (m.Groups["quick"].Success)
+                translated = "Вы получаете +" + m.Groups["quick"].Value + " к Быстроте на "
+                    + AbilityRounds(m.Groups["quickDuration"].Value) + ". Затем на 10 раундов вы замедляетесь.";
+            else if (m.Groups["agility"].Success)
+                translated = "Вы получаете +" + m.Groups["agility"].Value + " к Ловкости и +"
+                    + m.Groups["move"].Value + " к скорости перемещения на " + AbilityRounds(m.Groups["nightDuration"].Value) + ".";
+            else if (m.Groups["entangle"].Success)
+                translated = "Выберите одно существо в пределах видимости. Все остальные существа окажутся в полях стазиса на "
+                    + AbilityRounds(m.Groups["entangle"].Value) + ".";
+            else if (m.Groups["coverage"].Success)
+            {
+                string duration = m.Groups["stasis"].Value.Replace('-', '–');
+                int dash = duration.IndexOf('–');
+                string unit = dash < 0 ? AbilityRounds(duration) : duration.Substring(0, dash + 1) + AbilityRounds(duration.Substring(dash + 1));
+                string coverage = m.Groups["coverage"].Value;
+                string cells = coverage.EndsWith("1", StringComparison.Ordinal)
+                    && !coverage.EndsWith("11", StringComparison.Ordinal) ? " клетки" : " клеток";
+                translated = "Создаёт поле стазиса площадью до " + coverage + cells + " на " + unit + ".";
+            }
+            else if (m.Groups["decoys"].Success)
+            {
+                string value = m.Groups["decoys"].Value;
+                translated = value == "a" ? "Создаёте свою голографическую копию."
+                    : "Создаёте " + AbilityCount(value, "голографическую копию", "голографические копии", "голографических копий") + " себя.";
+            }
+            else if (m.Groups["range"].Success)
+                translated = "Дальность: " + m.Groups["range"].Value;
+            else
+            {
+                string level = m.Groups["draw"].Value;
+                translated = "Расход заряда за раунд: " + (level == "Low" ? "низкий" : level == "Medium" ? "средний" : "высокий") + ".";
+            }
+            return true;
+        }
+
+        // A narrow match for the digger's generated tooltip, including already translated object names.
+        private static readonly System.Text.RegularExpressions.Regex AbilityExcavationText =
+            new System.Text.RegularExpressions.Regex(
+                @"\A(?:You excavate +(?:a |an )? *(?<stone>boulder|medium boulder|large boulder|валун|средний валун|огромный валун) from the substance of your body\.|Batch size: (?<batch>[0-9]{1,6})|Hitpoints per batch: (?<hp>[0-9]{1,6})|Cooldown: (?<minimum>[0-9]{1,6})[-–](?<maximum>[0-9]{1,6}) rounds?)\z",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static bool TryTranslateExcavationParagraph(string source, out string translated)
+        {
+            translated = null;
+            if (source == "Cooldown: 1d2+1 round" || source == "Cooldown: 1d2+1 rounds")
+            {
+                translated = "Перезарядка: 2–3 раунда";
+                return true;
+            }
+            var m = AbilityExcavationText.Match(source);
+            if (!m.Success) return false;
+            if (m.Groups["stone"].Success)
+            {
+                string stone = m.Groups["stone"].Value;
+                string name = stone == "medium boulder" || stone == "средний валун" ? "средний валун"
+                    : stone == "large boulder" || stone == "огромный валун" ? "огромный валун" : "валун";
+                translated = "Вы отделяете от своего тела " + name + ".";
+            }
+            else if (m.Groups["batch"].Success)
+                translated = "Валунов за раз: " + m.Groups["batch"].Value;
+            else if (m.Groups["hp"].Success)
+                translated = "Расход здоровья: " + m.Groups["hp"].Value + " ОЗ";
+            else
+                translated = "Перезарядка: " + m.Groups["minimum"].Value + "–" + AbilityRounds(m.Groups["maximum"].Value);
+            return true;
+        }
+
+        private static readonly Dictionary<string, string> TurretTooltipNames =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "turret", "турель" },
+                { "random turret", "турель со случайным оружием" },
+                { "dynamic turret", "турель с автоматически подбираемым оружием" },
+                { "Issachar rifle turret", "турель с винтовкой Иссахара" },
+                { "chaingun turret", "турель с цепным пулемётом" },
+                { "laser pistol turret", "турель с лазерным пистолетом" },
+                { "laser rifle turret", "турель с лазерной винтовкой" },
+                { "missile launcher turret", "турель с ракетной установкой" },
+                { "blast cannon turret", "турель со взрывной пушкой" },
+                { "eigenrifle turret", "турель с эйген-винтовкой" },
+                { "phase cannon turret", "турель с фазовой пушкой" },
+            };
+
+        private static readonly System.Text.RegularExpressions.Regex TurretCooldownText =
+            new System.Text.RegularExpressions.Regex(
+                @"\ACooldown: (?:(?:\{\{(?<color>[A-Za-z])\|(?<lo>[0-9]{1,6})(?:-(?<hi>[0-9]{1,6}))?\}\})|(?<lo>[0-9]{1,6})(?:-(?<hi>[0-9]{1,6}))?) rounds?\z",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex TurretWillpowerText =
+            new System.Text.RegularExpressions.Regex(
+                @"\ACooldown (?:(?<increased>increased) by (?<change>[0-9]{1,3})% due to low Willpower|reduced by (?<change>[0-9]{1,3})% due to high Willpower)\.\z",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static bool TryTranslateTurretParagraph(string source, out string translated)
+        {
+            translated = null;
+            const string begin = "You tinker ";
+            const string end = " in an adjacent space.";
+            if (source.StartsWith(begin, StringComparison.Ordinal) && source.EndsWith(end, StringComparison.Ordinal))
+            {
+                string name = source.Substring(begin.Length, source.Length - begin.Length - end.Length).Trim();
+                if (name.StartsWith("an ", StringComparison.Ordinal)) name = name.Substring(3).TrimStart();
+                else if (name.StartsWith("a ", StringComparison.Ordinal)) name = name.Substring(2).TrimStart();
+                if (!TurretTooltipNames.TryGetValue(name, out string noun)) return false;
+                translated = "Вы собираете " + noun + " на соседней клетке.";
+                return true;
+            }
+            var cd = TurretCooldownText.Match(source);
+            if (cd.Success)
+            {
+                string lo = cd.Groups["lo"].Value;
+                string hi = cd.Groups["hi"].Value;
+                string last = hi.Length > 0 ? hi : lo;
+                string value = hi.Length > 0 ? lo + "–" + hi : lo;
+                string color = cd.Groups["color"].Value;
+                if (color.Length > 0) value = "{{" + color + "|" + value + "}}";
+                translated = "Перезарядка: " + value + AbilityRounds(last).Substring(last.Length);
+                return true;
+            }
+            if (source == "Cooldown cannot be reduced below 5 rounds.")
+            {
+                translated = "Перезарядка не может быть короче 5 раундов.";
+                return true;
+            }
+            var will = TurretWillpowerText.Match(source);
+            if (!will.Success) return false;
+            translated = will.Groups["increased"].Success
+                ? "Из-за низкой Силы воли перезарядка длится на " + will.Groups["change"].Value + "% дольше."
+                : "Высокая Сила воли сокращает перезарядку на " + will.Groups["change"].Value + "%.";
+            return true;
+        }
+
+        private static bool TryTranslateBuiltAbilityTooltip(string source, out string translated)
+        {
+            translated = null;
+            if (string.IsNullOrEmpty(source) || source.Length > 2400
+                || (source.IndexOf("chance you crash to the ground", StringComparison.Ordinal) < 0
+                    && source.IndexOf("blocked only by force fields and spacetime anomalies", StringComparison.Ordinal) < 0
+                    && source.IndexOf("Must be wielding a long blade in your primary hand to use Lunge.", StringComparison.Ordinal) < 0
+                    && !source.StartsWith("You gain +", StringComparison.Ordinal)
+                    && !source.StartsWith("Gain +", StringComparison.Ordinal)
+                    && !source.StartsWith("You choose one creature in line of sight.", StringComparison.Ordinal)
+                    && !source.StartsWith("Creates up to ", StringComparison.Ordinal)
+                    && !source.StartsWith("You generate ", StringComparison.Ordinal)
+                    && !source.StartsWith("You are quickened with creative energy.", StringComparison.Ordinal)
+                    && !source.StartsWith("You excavate ", StringComparison.Ordinal)
+                    && !source.StartsWith("You tinker ", StringComparison.Ordinal)))
+                return false;
+            bool excavation = source.StartsWith("You excavate ", StringComparison.Ordinal);
+            bool turret = source.StartsWith("You tinker ", StringComparison.Ordinal);
+            var parts = AbilityParagraphBreak.Split(source);
+            bool matched = false;
+            for (int i = 0; i < parts.Length; i += 2)
+            {
+                string key = parts[i];
+                if (key.Length == 0) continue;
+                if (CuratedAbilityDescriptions.TryGetValue(key, out string curated))
+                {
+                    parts[i] = curated;
+                    matched = true;
+                    continue;
+                }
+                switch (key)
+                {
+                    case "You are quickened with creative energy.":
+                        parts[i] = "Вас переполняет творческая энергия.";
+                        matched = true;
+                        continue;
+                    case "Refreshes a random cooldown.":
+                        parts[i] = "Завершает перезарядку одной случайной способности.";
+                        continue;
+                    case "Refreshes all your cooldowns.":
+                        parts[i] = "Завершает перезарядку всех ваших способностей.";
+                        continue;
+                    case "You pass over ground terrain and cannot be attacked by ground creatures in melee.":
+                        parts[i] = "Вы летите над землёй. Наземные существа не могут атаковать вас в ближнем бою.";
+                        continue;
+                    case "You can only fly above ground.":
+                        parts[i] = "Летать можно только на поверхности.";
+                        continue;
+                    case "You swoop down to attack a target on the ground, using one turn to attack and one to return to the air.":
+                        parts[i] = "Вы пикируете на наземную цель: один ход на атаку, ещё один на возвращение в воздух.";
+                        continue;
+                    case "Must be wielding a long blade in your primary hand to use Lunge.":
+                        parts[i] = "Для этой атаки держите длинный клинок в основной руке.";
+                        continue;
+                    case "Cooldown: once per night":
+                    case "Cooldown: once per night round":
+                        parts[i] = "Доступно раз за ночь";
+                        continue;
+                    case "Decoys move in reflection to you and draw aggro.":
+                        parts[i] = "Приманки повторяют ваши движения и отвлекают врагов.";
+                        continue;
+                }
+                if (turret && TryTranslateTurretParagraph(key, out string turretPart))
+                {
+                    parts[i] = turretPart;
+                    matched = true;
+                    continue;
+                }
+                if (excavation && TryTranslateExcavationParagraph(key, out string stone))
+                {
+                    parts[i] = stone;
+                    matched = true;
+                    continue;
+                }
+                if (TryTranslateImplantParagraph(key, out string implant))
+                {
+                    parts[i] = implant;
+                    matched = true;
+                    continue;
+                }
+                var m = AbilityNumericText.Match(key);
+                if (!m.Success) return false;
+                matched = true;
+                if (m.Groups["fly"].Success)
+                    parts[i] = "В каждом раунде шанс упасть на землю — " + m.Groups["fly"].Value + "%.";
+                else if (m.Groups["swoop"].Success)
+                    parts[i] = "Шанс упасть на землю — " + m.Groups["swoop"].Value + "%. Если атаку заблокируют щитом, шанс удваивается.";
+                else if (m.Groups["radar"].Success)
+                    parts[i] = "Вы видите всё в радиусе " + m.Groups["radar"].Value + ". Обзору мешают только силовые поля и пространственно-временные аномалии.";
+                else
+                {
+                    parts[i] = "Перезарядка: " + AbilityRounds(m.Groups["cooldown"].Value);
+                }
+            }
+            if (!matched) return false;
+            translated = string.Concat(parts);
+            return true;
+        }
+
+        private static readonly Dictionary<string,string> CuratedQuestTexts =
+            new Dictionary<string,string>(StringComparer.Ordinal)
+            {
+                ["In the month of =month= of =year=, =name= walked below the chrome arches, beat back the throng of girshlings, and healed the wilting crops."] = "=month=, =year=. =name= проходит под хромовыми арками, отражает натиск гиршлингов и спасает увядающие посевы.",
+                ["While wandering in the jungle near Kyakukya, =name= dreamed =player.subjective= orbited a darkling star and in its vast accretion disk piled the building blocks of self. From then on, =name= kept a starless, triangular prism on =player.possessive= person."] = "В джунглях близ Киякукии =name= видит сон: =player.subjective= на орбите тусклой звезды, а по её огромному аккреционному диску рассыпаны осколки собственного «я». С тех пор =name= носит при себе беззвёздную треугольную призму. Она стала =player.possessive= талисманом.",
+                ["<spice.elements.entity$elements[random].weddingConditions.!random.capitalize>, =name= cemented =player.possessive= friendship with the Tinkers' Guild by marrying Argyve."] = "<spice.elements.entity$elements[random].weddingConditions.!random.capitalize>, =name= вступает в брак с Аргивом. Так крепнет =player.possessive= дружба с Гильдией жестянщиков.",
+                ["<spice.elements.entity$elements[random].weddingConditions.!random.capitalize>, =name= cemented =player.possessive= friendship with the Tinkers' Guild by marrying Argyve for a second time."] = "<spice.elements.entity$elements[random].weddingConditions.!random.capitalize>, =name= вступает в брак с Аргивом во второй раз. Так крепнет =player.possessive= дружба с Гильдией жестянщиков.",
+                ["Raising Indrix"] = "Помощь Индриксу",
+                ["Repair the Waydroid"] = "Почините вейдроида",
+                ["Repair the waydroid."] = "Почините вейдроида.",
+                ["Find a dysfunctional waydroid among the ruins of Golgotha."] = "Найдите неисправного вейдроида среди руин Голгофы.",
+                ["The Earl of Omonporch"] = "Граф Омонпорча",
+                ["In the month of =month= of =year=, =name= appointed Asphodel the Lovely earl of Omonporch and Protector of the Spindle Gjaus."] = "=month=, =year=. =name= назначает Асфоделя Прекрасного графом Омонпорча и защитником Веретена Гьяус.",
+                ["In an extradimensional cathedral made of coral and fungus flesh, =name= cemented =player.possessive= relationship with fungi by marrying Pax Klanq."] = "В соборе из коралла и грибной плоти за пределами нашего измерения состоялся брак: =name= и Пакс Кланк. Так укрепилась =player.possessive= связь с грибами.",
+                ["In the burnt out core of a tree stump, =name= cemented =player.possessive= friendship with the hindren of Bey Lah by marrying Eskhind and the Warden Neelahind."] = "В выгоревшей сердцевине пня =name=, Эскхинд и стражница Нилахинд заключили брак. Так укрепилась =player.possessive= дружба с хиндренами Бей Лах.",
+                ["Find Eskhind"] = "Найдите Эскхинд",
+                ["Find Eskhind and retrieve Kindrish."] = "Найдите Эскхинд и верните реликвию Киндриш.",
+                ["Speak to Warden Neelahind, who was close friends with Eskhind."] = "Поговорите со стражницей Нилахинд, близкой подругой Эскхинд.",
+                ["Speak to Warden Neelahind with evidence of the event and accuse the thief that took Kindrish."] = "Предъявите улики стражнице Нилахинд и назовите того, кто похитил Киндриш.",
+                ["Bring 20 drams of primordial soup to Pax Klanq."] = "Принесите Паксу Кланку 20 драмов первозданного супа.",
+                ["Provide 3 drams of a pure liquid."] = "Дайте 3 драма чистой жидкости.",
+                ["Provide an item that weights 5 lbs. or less."] = "Предоставьте предмет весом не более 5 фунтов.",
+            };
+
+        // Restrict the repair to complete quantity labels, not narrative or mixtures.
+        // Match the native bracket and the standalone sub-label, preserving rich-text colors.
+        private static readonly System.Text.RegularExpressions.Regex ObservedLiquidQuantity =
+            new System.Text.RegularExpressions.Regex(
+                @"(?:^|(?<=\[))(?<quantity>(?:\{\{rules\|)?(?<amount>\d+)(?:\}\})?) драм(?:а|ы|ов)? (?:(?<color>\{\{[A-Za-z0-9_]+?\|))?(?<liquid>пресные воды|пресная вода|пресной воды|соль|соли|слизь|слизи|мёд|мёда)(?(color)\}\})(?=$|\])",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+
+        private static readonly System.Text.RegularExpressions.Regex ObservedVinewaferQuantity =
+            new System.Text.RegularExpressions.Regex(
+                @"^(?<prefix>▶?\s*(?:\{\{g\||<color=#[0-9A-Fa-f]+>)?)(?:vinewafer sheaf|сноп лозолепёшек|сноп виноградных вафель|сноп лозовики|сноп винолиста|связка виноградных пластин)(?<numberFormat>(?:\}\}|</color>)?\s*(?:\{\{y\||<color=#[0-9A-Fa-f]+>)?\s*\[(?:\{\{C\||</color><color=#[0-9A-Fa-f]+>)?(?<amount>\d{1,9})(?:\}\}|</color><color=#[0-9A-Fa-f]+>)? )(?:servings?|порция|порции|порций)(?<suffix>\](?:\}\}|</color>)?)$",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        private static string FixVinewaferQuantity(string text)
+        {
+            if (text.IndexOf('[') < 0 || text.IndexOf("порц", StringComparison.OrdinalIgnoreCase) < 0
+                && text.IndexOf("serving", StringComparison.OrdinalIgnoreCase) < 0) return text;
+            return ObservedVinewaferQuantity.Replace(text, match =>
+            {
+                int n = int.Parse(match.Groups["amount"].Value);
+                string unit = n % 100 >= 11 && n % 100 <= 14 ? "порций" :
+                    n % 10 == 1 ? "порция" : n % 10 >= 2 && n % 10 <= 4 ? "порции" : "порций";
+                return match.Groups["prefix"].Value + "сноп лозолепёшек" + match.Groups["numberFormat"].Value + unit + match.Groups["suffix"].Value;
+            });
+        }
+
+        private static string FixMeasuredLiquidLabel(string text)
+        {
+            if (text.IndexOf(" драм", StringComparison.Ordinal) < 0) return text;
+            return ObservedLiquidQuantity.Replace(text, match =>
+            {
+                string liquid = match.Groups["liquid"].Value;
+                if (liquid.StartsWith("пресн", StringComparison.Ordinal)) liquid = "пресной воды";
+                else if (liquid == "соль") liquid = "соли";
+                else if (liquid == "слизь") liquid = "слизи";
+                else if (liquid == "мёд") liquid = "мёда";
+                var color = match.Groups["color"];
+                if (color.Success) liquid = color.Value + liquid + "}}";
+                return match.Groups["quantity"].Value + " " + RitualDramUnit(match.Groups["amount"].Value) + " " + liquid;
+            });
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex ObservedSaltwaterWade =
+            new System.Text.RegularExpressions.Regex(
+                @"Вы бредёте через источник (?<adjOpen>\{\{[A-Za-z0-9_]+\|)?солёные(?<adjClose>\}\})? (?<waterOpen>\{\{[A-Za-z0-9_]+\|)?воды(?<waterClose>\}\})?(?=\.)",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        // Procedural villagers can return two directions separated by "or"; parts of the
+        // reply may already be translated. Keep the names as shown on the map.
+        private static readonly System.Text.RegularExpressions.Regex ObservedVillageDirections =
+            new System.Text.RegularExpressions.Regex(
+                @"^(?:Talk to |Поговорите с )(?<one>[A-Za-z][A-Za-z' -]*), (?:to the |на )(?<d1>northwest|northeast|southwest|southeast|north|south|east|west|северо-западе|северо-востоке|юго-западе|юго-востоке|севере|юге|востоке|западе), (?:or |или (?:с )?)(?<two>[A-Za-z][A-Za-z' -]*), (?:to the |на )(?<d2>northwest|northeast|southwest|southeast|north|south|east|west|северо-западе|северо-востоке|юго-западе|юго-востоке|севере|юге|востоке|западе)(?<dot>\.?)$",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        private static string VillageDirectionCase(string direction)
+        {
+            switch (direction.ToLowerInvariant())
+            {
+                case "northwest": return "северо-западе";
+                case "northeast": return "северо-востоке";
+                case "southwest": return "юго-западе";
+                case "southeast": return "юго-востоке";
+                case "north": return "севере";
+                case "south": return "юге";
+                case "west": return "западе";
+                case "east": return "востоке";
+                default: return direction.ToLowerInvariant();
+            }
+        }
+
+        private static string PolishVillageWalkthrough(string source, string text)
+        {
+            if (string.Equals(text, "фермер водяные лозы", StringComparison.Ordinal))
+                return "фермер водяной лозы";
+            if (text.IndexOf("лужи из слабого соли", StringComparison.Ordinal) >= 0)
+                text = text.Replace("мимо покрытой соли Водяная лоза и лужи из слабого соли",
+                    "мимо покрытой солью водяной лозы и лужи слабого рассола")
+                    .Replace("мимо Водяные лозы и лужи из слабого соли",
+                    "мимо водяной лозы и лужи слабого рассола");
+            if ((source != null && source.StartsWith("Talk to ", StringComparison.OrdinalIgnoreCase)) ||
+                text.StartsWith("Поговорите с ", StringComparison.OrdinalIgnoreCase))
+            {
+                var m = ObservedVillageDirections.Match(text);
+                // Keep a complete, curated Russian reply (including localized names).
+                if (!m.Success && source != null &&
+                    (text.IndexOf(", to the ", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     text.IndexOf(", or ", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     !ContainsCyrillic(text)))
+                    m = ObservedVillageDirections.Match(source);
+                if (m.Success)
+                    return "Поговорите с " + m.Groups["one"].Value + " на " +
+                        VillageDirectionCase(m.Groups["d1"].Value) + " или с " + m.Groups["two"].Value + " на " +
+                        VillageDirectionCase(m.Groups["d2"].Value) + m.Groups["dot"].Value;
+            }
+            return text;
+        }
+
+        private const string ShupparSiteEn = "Ivory Polygon Shuppar";
+        private const string ShupparSiteRu = "Костяной многоугольник Шуппара";
+        private const string ShupparOffer = "Drifter, we've been sharing stories with each other and we learned of a nearby location forgotten to our people, Ivory Polygon Shuppar. What treasures might this place hold? Artifacts? Livestock? An altar to Yythridukht I? We must know. If you find it for us, we will pay you for your service. What say you? We hear it's located somewhere between 3 and 7 parasangs east of some forgotten ruins.";
+
+        private static string PolishShupparQuest(string source, string text)
+        {
+            if (string.Equals(source, ShupparOffer, StringComparison.Ordinal))
+                return "Странник, мы рассказывали друг другу истории и узнали о месте неподалёку, которое наш народ давно забыл. Это Костяной многоугольник Шуппара. Какие сокровища он скрывает? Артефакты? Скот? Алтарь Йитридукт I? Мы должны узнать. Если найдёте это место, мы заплатим вам за помощь. Что скажете? Говорят, оно лежит в 3–7 парасангах к востоку от забытых руин.";
+            if (text.IndexOf("Вы записали местоположение какие-то забытые руины", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Вы записали местоположение какие-то забытые руины",
+                    "Вы записали местоположение забытых руин").Replace("Место > Руинах", "Места > Руины");
+            if ((source != null && source.IndexOf(ShupparSiteEn, StringComparison.Ordinal) >= 0)
+                || text.IndexOf("Айвори Многоугольник Shuppar", StringComparison.Ordinal) >= 0
+                || text.IndexOf(ShupparSiteRu, StringComparison.Ordinal) >= 0)
+            {
+                if ((source != null && source.StartsWith("Yes. I will locate " + ShupparSiteEn, StringComparison.Ordinal))
+                    || text.StartsWith("Yes. I will locate " + ShupparSiteEn, StringComparison.Ordinal))
+                {
+                    if ((source ?? "").IndexOf("recoiler and disk", StringComparison.Ordinal) >= 0 ||
+                        text.IndexOf("recoiler and disk", StringComparison.Ordinal) >= 0)
+                        return "Да, я найду это место. [Принять задание. Награда: телепортатор и диск]";
+                }
+                text = text.Replace(ShupparSiteEn, ShupparSiteRu)
+                    .Replace("Айвори Многоугольник Shuppar", ShupparSiteRu);
+                text = System.Text.RegularExpressions.Regex.Replace(text, @"к\s+востоку\s+от\s+некоторых\s+забытые\s+руины", "к востоку от забытых руин");
+            }
+            return text;
+        }
+
+        private static string PolishObservedProse(string source, string text)
+        {
+            if (!IsEnabled || string.IsNullOrEmpty(text)) return text;
+            // The broad "I am" pattern mistakes a stand-alone affirmative for a copula.
+            if (string.Equals(source, "I am.", StringComparison.Ordinal)) return "Да.";
+            if (string.Equals(source, "▶I am.", StringComparison.Ordinal)) return "▶Да.";
+            if (source != null && source.Length >= 20 && source.Length <= 550
+                && CuratedDialogueAndChronicles.TryGetValue(source, out string dialogue)) return dialogue;
+            if (string.Equals(source, "Your vitality depends on your temperature; at higher temperatures, you are more lively. At lower temperatures, you are more torpid.\n\nYour base quickness score is reduced by 10.\nYour quickness increases as your temperature increases and decreases as your temperature decreases.\n+100 reputation with {{w|unshelled reptiles}}", StringComparison.Ordinal)) return "От температуры тела зависит, как быстро вы действуете: в тепле вы проворнее, на холоде медлительнее.\n\nБазовая быстрота снижена на 10.\nПри повышении температуры быстрота растёт, при снижении падает.\n+100 к репутации у {{w|беспанцирных рептилий}}";
+            if (source != null && CuratedQuestTexts.TryGetValue(source, out string questText)) return questText;
+            if (TryTranslateCuratedCreatureDescription(source, out string creature)) return creature;
+            if (source != null)
+            {
+                if (CuratedSkillDescriptions.TryGetValue(source, out string skill)) return skill;
+                // The live skill catalog preserves line breaks that XML inventory readers flatten.
+                // Match only the complete curated description after normalizing its line separators.
+                if (source.StartsWith("Activated; cooldown ", StringComparison.Ordinal)
+                    && CuratedSkillDescriptions.TryGetValue(
+                        source.Replace("\\n", " ").Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' '), out skill))
+                    return skill;
+            }
+            if (source != null && CuratedAbilityDescriptions.TryGetValue(source, out string ability)) return ability;
+            if (TryTranslateBuiltAbilityTooltip(source, out string tooltip)) return tooltip;
+            if (text.IndexOf("Вы бредёте через источник ", StringComparison.Ordinal) >= 0)
+                text = ObservedSaltwaterWade.Replace(text, m => "Вы идёте вброд по " +
+                    m.Groups["adjOpen"].Value + "солёной" + m.Groups["adjClose"].Value + " " +
+                    m.Groups["waterOpen"].Value + "воде" + m.Groups["waterClose"].Value);
+            text = PolishShupparQuest(source, text);
+            text = PolishVillageWalkthrough(source, text);
+            text = FixVinewaferQuantity(text);
+            text = FixMeasuredLiquidLabel(text);
+            text = PolishCookedEffects(text);
+            // The generic numeral pass may read "драма" as the genre, not the unit.
+            if (text.IndexOf("[начать водный ритуал; ", StringComparison.Ordinal) >= 0)
+                text = RitualDramInLabel.Replace(text, m => m.Groups["amt"].Value + " " + RitualDramUnit(m.Groups["amt"].Value));
+            if (text.IndexOf('-') >= 0)
+                text = NonWaterRitualKinship.Replace(text, m =>
+                {
+                    string kin = m.Groups["kin"].Value.ToLowerInvariant();
+                    string role = kin == "sister" ? "сестра" : kin == "brother" ? "брат" : "родич";
+                    switch (m.Groups["liquid"].Value.ToLowerInvariant())
+                    {
+                        case "blood": return ", " + role + " по крови";
+                        case "oil": return ", " + role + " по маслу";
+                        default: return ", " + role + " по слизи";
+                    }
+                });
+
+            // Trade popups can arrive with an already translated subject and an English predicate.
+            // Repair only the malformed fallback; keep the name, colors and other trade messages.
+            if (text.IndexOf("имеет нечем торговать", StringComparison.Ordinal) >= 0)
+                text = text.Replace("имеет нечем торговать", "ничего не предлагает для обмена");
+
+            // The converted farmer can shout through either the HUD or the message log.
+            if (text.IndexOf("My stomach is in stirs", StringComparison.Ordinal) >= 0
+                || text.IndexOf("У меня в желудке трясется", StringComparison.Ordinal) >= 0)
+                text = text.Replace("The beauty! My stomach is in stirs.", "Какая красота! У меня всё внутри трепещет.")
+                    .Replace("beauty! My stomach is in stirs.", "Какая красота! У меня всё внутри трепещет.")
+                    .Replace("Красота! У меня в желудке трясется.", "Какая красота! У меня всё внутри трепещет.");
+
+            if (TryTranslateCuratedBookExcerpt(source, out string bookExcerpt)) return bookExcerpt;
+            const string excerptHeader = "You read one of the few legible excerpts from ";
+            if (text.IndexOf(excerptHeader, StringComparison.Ordinal) >= 0)
+                text = text.Replace(excerptHeader, "Вам удалось разобрать один из немногих уцелевших отрывков книги ");
+            if (text.IndexOf("Существо из ", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Существо из Сырого Самородки", "Существо из необработанных самородков")
+                    .Replace("Существо из Сырого Самородка", "Существо из необработанных самородков")
+                    .Replace("Существо из необработанного самородка", "Существо из необработанных самородков");
+            if (text.IndexOf("последнего года своей жизни", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Торговый олигархии", "Торговой олигархии")
+                    .Replace("с существами высокие энтропии", "с существами высокой энтропии")
+                    .Replace("из жизни древнего султана Суксерпатер I", "из жизни древнего султана Суксерпатера I");
+            if (text.IndexOf("Я мало что осталось, еще меньше похож на деревню", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Я мало что осталось, еще меньше похож на деревню, но ты волен отдыхать здесь, когда захочешь.",
+                    "От меня мало что осталось, и я уже почти не похож на деревню. Но можешь отдыхать здесь, когда захочешь.");
+
+            if (source != null && source.IndexOf("Страж Унэ", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("Настоятельницу Уне", "стража Унэ").Replace("со Страж Унэ", "со стражем Унэ");
+                if (source.IndexOf("the Putus Templar", StringComparison.OrdinalIgnoreCase) >= 0)
+                    text = text.Replace("Путус Тамплиерами", "тамплиерами Путуса");
+            }
+            if (text.IndexOf("highly entropic beings", StringComparison.Ordinal) >= 0)
+                text = ShrineJourney.Replace(text, m => "В дальних землях Торговой олигархии «"
+                    + TransliterateLatinName(m.Groups["country"].Value) + "» "
+                    + TransliterateLatinName(m.Groups["sultan"].Value) + " нашёл святыню возле поселения «"
+                    + TransliterateLatinName(m.Groups["shrine"].Value)
+                    + "». Там он подружился с существами высокой энтропии и описал события последнего года своей жизни.");
+
+            // Repair a previously emitted Russian/English hybrid as well as a raw
+            // fresh clause. Capture only names, not formatting markers.
+            bool rawRevelation = source != null
+                && (source.StartsWith("The foulness of ", StringComparison.Ordinal)
+                    || source.StartsWith("foulness of ", StringComparison.Ordinal)
+                    || source.StartsWith("грязь ", StringComparison.Ordinal))
+                && source.IndexOf("was revealed to the people", StringComparison.Ordinal) >= 0
+                && CrocRevelation.IsMatch(source);
+            if (rawRevelation || text.IndexOf("was revealed to the people", StringComparison.Ordinal) >= 0)
+            {
+                text = CrocRevelation.Replace(rawRevelation ? source : text, m => "Легендарный крокодил "
+                    + (m.Groups["croc"].Value == "Cozca-Ci" ? "Козка-Ци" : LoreName(m.Groups["croc"].Value))
+                    + " открыл жителям деревни «" + LoreName(m.Groups["village"].Value)
+                    + "» правду о гнусных делах султана «" + LoreName(m.Groups["sultan"].Value) + "».");
+                if (text == "Суксерпатер I was revealed to the people"
+                    || text == "Suxerпатер I was revealed to the people"
+                    || text == "грязь Suxerпатер I was revealed to the people")
+                    text = "О гнусных делах Суксерпатера I стало известно жителям";
+            }
+
+            // Names already saved by older builds can contain translated syllables.
+            // Normalize only the observed names, not arbitrary Latin substrings.
+            if (text.IndexOf("Suxerпатер", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Suxerпатер", "Суксерпатер");
+            if (text.IndexOf("Экаbappur", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Экаbappur", "Экабаппур");
+            if (text.IndexOf("Шуggavah", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Шуggavah", "Шуггавах");
+            return text;
+        }
+
+        private static string FixDuplicatedJournalColorPrefix(string source, string result)
+        {
+            const string colorStart = ":: <color=";
+            if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(result)
+                || !source.StartsWith(colorStart, StringComparison.Ordinal)
+                || !result.StartsWith(colorStart, StringComparison.Ordinal))
+                return result;
+
+            int end = source.IndexOf('>', colorStart.Length);
+            if (end < 0 || end > 30) return result;
+            string marker = source.Substring(0, end + 1);
+            string doubled = marker + marker;
+            if (source.StartsWith(doubled, StringComparison.Ordinal)
+                || !result.StartsWith(doubled, StringComparison.Ordinal)
+                || !source.EndsWith("</color>", StringComparison.Ordinal)
+                || !result.EndsWith("</color>", StringComparison.Ordinal))
+                return result;
+            return result.Substring(marker.Length);
+        }
+
+        // Save-load warnings contain a dynamic list of mod titles inside Qud markup.
+        // Translate only the fixed sentences, not the mod names or their colour tokens.
+        private static bool TryTranslateFixedUiText(string text, out string translated)
+        {
+            translated = text;
+            if (string.IsNullOrEmpty(text)) return false;
+            // These fixed tutorial labels must not be re-inflected as item names.
+            string marker = text[0] == '▶' ? "▶" : "";
+            string label = marker.Length == 0 ? text : text.Substring(1);
+            if (label == "Marsh Taur\n[{{W|A}}]")
+            {
+                translated = marker + "Болотный тавр\n[{{W|A}}]";
+                return true;
+            }
+            if (label.StartsWith("{{y|You can interact with objects you're next to. Open the chest.", StringComparison.Ordinal)
+                && label.EndsWith("Press {{hotkey|{{hotkey|Space}}}} or {{hotkey|{{hotkey|\uE809}}}}}}", StringComparison.Ordinal))
+            {
+                translated = marker + "{{y|Вы можете взаимодействовать с объектами, рядом с которыми находитесь. Откройте сундук.\n\nНажмите пробел или откройте меню правой кнопкой мыши.}}";
+                return true;
+            }
+            const string opening = "One or more mods enabled in this save are {{red|not available}}:";
+            const string closing = "Do you still wish to try to load this save?";
+            const string translatedOpening = "Некоторые моды, включённые в этом сохранении, {{red|недоступны}}:";
+            const string translatedClosing = "Всё равно попытаться загрузить это сохранение?";
+            if (text == "Incomplete Mod Configuration")
+            {
+                translated = "Не все моды доступны";
+                return true;
+            }
+            if (text == closing)
+            {
+                translated = translatedClosing;
+                return true;
+            }
+            if (!text.StartsWith(opening, StringComparison.Ordinal)) return false;
+            string tail = text.Substring(opening.Length);
+            if (tail.EndsWith(closing, StringComparison.Ordinal))
+                tail = tail.Substring(0, tail.Length - closing.Length) + translatedClosing;
+            translated = translatedOpening + tail;
+            return true;
+        }
+
+        private static void PatchMutationDefectBadge()
+        {
+            var target = AccessTools.Method(typeof(XRL.World.Parts.Mutation.BaseMutation),
+                "GetDisplayName", new[] { typeof(bool) });
+            if (target == null) return;
+            var postfix = AccessTools.Method(typeof(TranslationEngine), nameof(PreserveMutationDefectBadge));
+            new Harmony("com.russianlocalization.mutation.defectbadge").Patch(target, postfix: new HarmonyMethod(postfix));
+        }
+
+        private static void PreserveMutationDefectBadge(XRL.World.Parts.Mutation.BaseMutation __instance,
+            bool __0, ref string __result)
+        {
+            if (!IsEnabled || !__0 || string.IsNullOrEmpty(__result)) return;
+            const string vanillaBadge = " ({{r|D}})";
+            const string translatedBadge = " ({{r|Д}})";
+            if (__result.EndsWith(vanillaBadge, StringComparison.Ordinal)
+                || __result.EndsWith(translatedBadge, StringComparison.Ordinal)) return;
+
+            // The game caches the base name, then skips its ShowDefect suffix on later reads.
+            // Avoid fabricating a catalog entry for third-party or transient unregistered mutations.
+            var entries = XRL.MutationFactory.GetMutationEntries(__instance);
+            if (entries != null && entries.Count > 0 && __instance.IsDefect())
+                __result += vanillaBadge;
+        }
+
+        private static void PatchQuestWeddingText()
+        {
+            foreach (var target in typeof(HistoryKit.HistoricStringExpander).GetMethods())
+            {
+                if (target.Name != "ExpandString" || target.GetParameters().Length != 5) continue;
+                var postfix = AccessTools.Method(typeof(QuestWeddingText), nameof(QuestWeddingText.Postfix));
+                if (postfix != null)
+                    new Harmony("com.russianlocalization.journal.weddingtext").Patch(target, postfix: new HarmonyMethod(postfix));
+                return;
+            }
+        }
+
+        private static void PatchQuestJournalPronouns()
+        {
+            var target = AccessTools.Method(typeof(Qud.API.JournalAPI), "AddAccomplishment");
+            var prefix = AccessTools.Method(typeof(TranslationEngine), nameof(LocalizeQuestJournalPronouns));
+            if (target != null && prefix != null)
+                new Harmony("com.russianlocalization.journal.questpronouns").Patch(target, prefix: new HarmonyMethod(prefix));
+        }
+
+        private static void LocalizeQuestJournalDate(ref string muralText)
+        {
+            if (string.IsNullOrEmpty(muralText) || XRL.The.Game == null) return;
+            if (!muralText.EndsWith("отражает натиск гиршлингов и спасает увядающие посевы.", StringComparison.Ordinal)
+                && !muralText.EndsWith("графом Омонпорча и защитником Веретена Гьяус.", StringComparison.Ordinal)) return;
+
+            string month = XRL.World.Calendar.GetMonth();
+            string ruMonth = TranslateTextStrict(month);
+            if (string.IsNullOrEmpty(month) || string.IsNullOrEmpty(ruMonth)) return;
+            string year = XRL.World.Calendar.GetYear().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            const string template = "=month=, =year=. ";
+            string expanded = month + ", " + year + " AR. ";
+            string localized = ruMonth + ", " + year + " АР. ";
+            if (muralText.StartsWith(template, StringComparison.Ordinal))
+                muralText = localized + muralText.Substring(template.Length);
+            else if (muralText.StartsWith(expanded, StringComparison.Ordinal))
+                muralText = localized + muralText.Substring(expanded.Length);
+            else if (muralText.StartsWith(ruMonth + ", " + year + " AR. ", StringComparison.Ordinal))
+                muralText = localized + muralText.Substring(localized.Length);
+        }
+
+        private static void LocalizeQuestJournalPronouns(ref string muralText, ref string gospelText)
+        {
+            if (!Initialized || !IsEnabled) return;
+            LocalizeQuestJournalDate(ref muralText);
+            if (string.IsNullOrEmpty(gospelText)
+                || (!gospelText.Contains("=player.subjective=") && !gospelText.Contains("=player.possessive="))) return;
+            // Keep dynamic lore lookups and other mods out of this narrowly scoped authored-text fix.
+            if (!CuratedQuestTexts.ContainsValue(gospelText)) return;
+            var pronouns = XRL.The.Player?.GetPronounProvider(false);
+            if (pronouns == null) return;
+            string subject, possessive;
+            switch (pronouns.Subjective?.ToLowerInvariant())
+            {
+                case "he": subject = "он"; possessive = "его"; break;
+                case "she": subject = "она"; possessive = "её"; break;
+                case "they": subject = "они"; possessive = "их"; break;
+                default: return;
+            }
+            gospelText = gospelText.Replace("=player.subjective=", subject)
+                .Replace("=player.possessive=", possessive);
+        }
+
+        // Preserve the reviewed date and inflected destination in captured journal rows.
+        // Unknown destinations still go through the normal procedural translation path.
+        private static bool TryTranslateCapturedVisitRow(string text, out string result)
+        {
+            result = null;
+            if (string.IsNullOrEmpty(text) || text.Length > 310 ||
+                text.IndexOf("Last visited on the ", StringComparison.Ordinal) < 0 ||
+                text.IndexOf(" parasang", StringComparison.Ordinal) < 0)
+                return false;
+
+            int start = text[0] == '▶' ? 1 : 0;
+            string row = start == 0 ? text : text.Substring(start);
+            if (!(row.StartsWith("[ ] {{", StringComparison.Ordinal) ||
+                  row.StartsWith("{{K|$}} ", StringComparison.Ordinal) ||
+                  row.StartsWith("{{G|$}} ", StringComparison.Ordinal) ||
+                  row.StartsWith("<color=#B1C9C3FF>[ ] </color>", StringComparison.Ordinal)))
+                return false;
+
+            return staticDictionary.TryGetValue(text, out result)
+                && !string.IsNullOrEmpty(result) && ContainsCyrillic(result);
+        }
+
+        private static readonly Dictionary<string, string> ObservedIkishShrine = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "At a remote yurt in Ikish, Yythridukht met with a group of nomads and commissioned an artifact that evoked the presence of a white-hot telescope. She named it Telescopaca.", "В далёкой юрте в Икише Йитридукт встретилась с кочевниками и заказала артефакт, который напоминал о раскалённом добела телескопе. Она назвала его Телескопакой." },
+            { "At a remote yurt in Ikish, Yythridukht met with a group of nomads and\ncommissioned an artifact that evoked the presence of a white-hot telescope. She\nnamed it Telescopaca.", "В далёкой юрте в Икише Йитридукт встретилась с кочевниками и заказала артефакт, который напоминал о раскалённом добела телескопе. Она назвала его Телескопакой." },
+            { "You discover the location of Ikish.", "Вы узнали, где находится Икиш." },
+            { "Вы обнаружили местоположение: Ikish.", "Вы узнали, где находится Икиш." },
+            { "Visit Ikish", "Посетить Икиш" },
+            { "Посетить Ikish", "Посетить Икиш" },
+            { "Вы получили новый квест: Посетить Ikish!", "Вы получили новое задание: «Посетить Икиш»!" },
+            { "Вы проходите мимо лужи из слабого соли.", "Вы проходите мимо лужи слабого рассола." },
+            { ":: Вы проходите мимо лужи из слабого соли.", ":: Вы проходите мимо лужи слабого рассола." },
+        };
+
+        // 2026-12-11: некоторые словарные значения начинаются с "\n" (например,
+        // "Cannot wear body armor." -> "\nНельзя носить нательную броню.").
+        // Если оригинал не начинался с перевода строки, это сдвигает первую строку
+        // лога/подсказки. Срезаем только неожиданный ведущий "\n".
+        private static string StripUnexpectedLeadingNewline(string source, string result)
+        {
+            if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(result)) return result;
+
+            int lead = 0;
+            while (lead < result.Length && (result[lead] == ' ' || result[lead] == '\t')) lead++;
+            if (lead >= result.Length || result[lead] != '\n') return result;
+
+            int srcLead = 0;
+            while (srcLead < source.Length && (source[srcLead] == ' ' || source[srcLead] == '\t')) srcLead++;
+            if (srcLead < source.Length && (source[srcLead] == '\n' || source[srcLead] == '\r')) return result;
+
+            int cut = lead;
+            while (cut < result.Length && (result[cut] == '\n' || result[cut] == '\r')) cut++;
+            return result.Substring(0, lead) + result.Substring(cut);
+        }
+
+        // 2026-12-11: spice-запросы истории НИКОГДА не переводим. Игра подставляет их
+        // результат как КЛЮЧ узла (profession, government, topology...), и перевод
+        // ломает генерацию мира: "spice reference ... wasn't a node".
+        private static bool IsSpiceQueryString(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length > 4000) return false;
+            if (s.IndexOf("=spice:", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (s.IndexOf("spice.", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                (s.IndexOf("entity@", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 s.IndexOf("entity$", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 s.IndexOf("!random", StringComparison.OrdinalIgnoreCase) >= 0))
+                return true;
+            return false;
+        }
+
         public static string Translate(string text)
         {
+            if (IsSpiceQueryString(text)) return text;
+            text = ReplaceShortToggleTags(text);
+            // 2026-12-11: вступление приходит уже с подставленной датой и цветной обёрткой.
+            // Курированный перевод возвращаем сразу, минуя color-guard (у него своя разметка).
+            string openingEarly;
+            if (TryTranslateOpeningStory(text, out openingEarly)) return openingEarly;
+            if (DiasporaSupport.TryTranslateWildsOpeningStory(text, out openingEarly)) return openingEarly;
+            // Страховка от «залипшего» spice-guard (если finalizer не отработал).
+            if (SpiceExpansionGuard.Depth > 64) SpiceExpansionGuard.Reset();
+            string canyon = Patches.CanyonTravelText.Repair(text);
+            if (!string.Equals(canyon, text, StringComparison.Ordinal)) return canyon;
+            if (TranslationEngine.IsEnabled && TryTranslateFixedUiText(text, out string warning)) return warning;
+            if (TranslationEngine.IsEnabled && TryTranslateCapturedVisitRow(text, out string visit)) return visit;
+            if (TranslationEngine.IsEnabled && text != null && ObservedIkishShrine.TryGetValue(text, out string shrine)) return shrine;
             if (text != null && text.IndexOf("memasevich", StringComparison.OrdinalIgnoreCase) >= 0) return text;
 
             long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             string translated = TranslateCore(text);
+            if (!string.IsNullOrEmpty(translated))
+            {
+                // 2026-12-07: согласование числительных и мелкие правки форм, которые
+                // приходят из динамических строк (число + словарная форма).
+                string numeralFixed = MorphologyService.FixNumeralAgreement(translated);
+                if (!string.IsNullOrEmpty(numeralFixed) &&
+                    !string.Equals(numeralFixed, translated, StringComparison.Ordinal))
+                {
+                    translated = numeralFixed;
+                    producedOutputs[translated] = 1;
+                }
+
+                // 2026-12-08: согласование прилагательных в именах предметов,
+                // которые игра собирает из цветовых сегментов.
+                string nameFixed = FixMarkupAgreement(translated);
+                nameFixed = MorphologyService.FixDuplicatedClosingSentence(text, nameFixed);
+                nameFixed = FixDuplicatedJournalColorPrefix(text, nameFixed);
+                nameFixed = Patches.CanyonTravelText.Repair(nameFixed);
+                if (!string.IsNullOrEmpty(nameFixed) &&
+                    !string.Equals(nameFixed, translated, StringComparison.Ordinal))
+                {
+                    translated = nameFixed;
+                    producedOutputs[translated] = 1;
+                }
+            }
             long stopTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             double elapsedMs = (stopTicks - startTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
             if (elapsedMs >= SlowOperationThresholdMs)
             {
                 LogSlowOperation("Translate", text, translated, elapsedMs);
+            }
+
+            translated = PolishObservedProse(text, translated);
+            translated = StripUnexpectedLeadingNewline(text, translated);
+
+            // СТРАХОВКА ЦВЕТНОСТИ: если перевод потерял/добавил теги, отдаём оригинал.
+            if (!ColorsPreserved(text, translated))
+            {
+                LogTranslationDefect("COLOR_SHAPE_MISMATCH", text, translated,
+                    "color tags / &codes / {{tags}} differ");
+                return text;
             }
 
             LogAllGameplayText(text, translated, "Translate");
@@ -4966,13 +6367,126 @@ namespace RussianLocalization
             return translated;
         }
 
+        // ===== Согласование имён предметов (2026-12-08) =====
+        // Игра собирает имя предмета из цветовых сегментов:
+        //   <color=...>стальной</color><color=...> кирка
+        // Пословный перевод даёт "стальной кирка". Здесь прилагательное
+        // согласуется с существительным через границы разметки.
+        private static readonly System.Text.RegularExpressions.Regex MarkupAdjNounRegex =
+            new System.Text.RegularExpressions.Regex(
+                @"(?<adj>[А-Яа-яЁё][А-Яа-яЁё-]*(?:ый|ий|ой|ая|яя|ое|ее|ые|ие))(?<gap>(?:\s|</color>|<color=[^>]*>|&[a-zA-Z]|\{\{[^{}]*?\}\})+)(?<noun>[А-Яа-яЁё][А-Яа-яЁё-]*)",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
 
+        private static readonly System.Text.RegularExpressions.Regex WovenVineTunicRegex =
+            new System.Text.RegularExpressions.Regex(
+                @"плетение(?<g>(?:\s|</color>|<color=[^>]*>|&[a-zA-Z]|\{\{[^{}]*?\}\})+)(?:лозы\s+)?туника",
+                System.Text.RegularExpressions.RegexOptions.Compiled |
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        private static string FixMarkupAgreement(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            bool hasMarkup = text.IndexOf("<color=", StringComparison.Ordinal) >= 0 ||
+                             text.IndexOf("{{", StringComparison.Ordinal) >= 0;
+            if (!hasMarkup) return text;
+            try
+            {
+                // "плетение лозы туника" -> "плетёная туника из лозы"
+                text = WovenVineTunicRegex.Replace(text,
+                    m => "плетёная" + m.Groups["g"].Value + "туника из лозы");
+
+                // "солнечные и ... маска": прилагательное разбито цветом по буквам,
+                // обычный regex его не видит. Правим видимое слово, сохраняя разметку.
+                string visible = System.Text.RegularExpressions.Regex.Replace(
+                    text, @"<[^>]*>|\{\{[^{}]*?\}\}|&[a-zA-Z]", "");
+                if (visible.IndexOf("солнечные и", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    visible.IndexOf("маска", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    text = ReplaceVisibleWord(text, "солнечные", "солнечная");
+                }
+
+                text = MarkupAdjNounRegex.Replace(text, m =>
+                {
+                    string adj = m.Groups["adj"].Value;
+                    string noun = m.Groups["noun"].Value;
+                    if (!MorphologyService.IsKnownAdjective(adj)) return m.Value;
+
+                    MorphGender g = MorphologyService.DetectGenderForWord(noun);
+                    MorphNumber n = MorphologyService.DetectNumberForWord(noun);
+                    string fixedAdj = MorphologyService.ForceDeclineAdjective(adj, g, MorphCase.Nom, n);
+                    if (string.IsNullOrEmpty(fixedAdj) ||
+                        string.Equals(fixedAdj, adj, StringComparison.Ordinal))
+                        return m.Value;
+
+                    return fixedAdj + m.Groups["gap"].Value + noun;
+                });
+                return text;
+            }
+            catch
+            {
+                return text;
+            }
+        }
+
+        // Заменяет видимое слово, даже если между буквами вставлены цветовые теги.
+        // Длина может отличаться: лишние буквы добавляются, недостающие — отбрасываются.
+        private static string ReplaceVisibleWord(string text, string oldWord, string newWord)
+        {
+            if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(oldWord) || string.IsNullOrEmpty(newWord))
+                return text;
+
+            var pattern = new StringBuilder();
+            const string gap = @"(?:<color=[^>]*>|</color>|\{\{[^{}]*?\}\}|&[a-zA-Z])*";
+            for (int i = 0; i < oldWord.Length; i++)
+            {
+                if (i > 0) pattern.Append(gap);
+                pattern.Append(System.Text.RegularExpressions.Regex.Escape(oldWord[i].ToString()));
+            }
+
+            var re = new System.Text.RegularExpressions.Regex(pattern.ToString(),
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var m = re.Match(text);
+            if (!m.Success) return text;
+
+            string matched = m.Value;
+            var gaps = new List<string>();
+            var cur = new StringBuilder();
+            int letters = 0;
+            for (int i = 0; i < matched.Length; i++)
+            {
+                char c = matched[i];
+                if (char.IsLetter(c) && letters < oldWord.Length)
+                {
+                    gaps.Add(cur.ToString());
+                    cur.Clear();
+                    letters++;
+                }
+                else
+                {
+                    cur.Append(c);
+                }
+            }
+
+            var result = new StringBuilder();
+            for (int i = 0; i < newWord.Length; i++)
+            {
+                if (i < gaps.Count) result.Append(gaps[i]);
+                result.Append(newWord[i]);
+            }
+            result.Append(cur);
+
+            return text.Substring(0, m.Index) + result + text.Substring(m.Index + m.Length);
+        }
 
         public static string TranslateCore(string text)
 
         {
 
             if (string.IsNullOrEmpty(text)) return text;
+
+            // spice-запросы истории не переводим — см. IsSpiceQueryString.
+            if (IsSpiceQueryString(text)) return text;
+            text = ReplaceShortToggleTags(text);
 
             // 2026-12-06: в данных игры встречаются неверные ссылки на символы:
             // G&#148;del (U+0094 вместо ö) и Micha&#143; (U+008F вместо ł).
@@ -4989,11 +6503,47 @@ namespace RussianLocalization
             if (!IsEnabled) return text;
             EnsureInitialized();
 
+            // 2026-12-11: строки с ведущим маркером "▶" (книги, записи, летописи) приходят
+            // и как "▶Текст", и как "▶ Текст". Ключ с маркером есть в словаре не всегда,
+            // поэтому: сначала пробуем точный ключ с маркером, затем переводим ядро
+            // и возвращаем маркер на место. Иначе такие строки молча оставались английскими.
+            if (text.Length > 1 && text[0] == '\u25b6')
+            {
+                string exactMarked;
+                if (staticDictionary.TryGetValue(text, out exactMarked) && ContainsCyrillic(exactMarked))
+                    return exactMarked;
+
+                int markerLen = 1;
+                while (markerLen < text.Length && (text[markerLen] == ' ' || text[markerLen] == '\t'))
+                    markerLen++;
+                string markerPrefix = text.Substring(0, markerLen);
+                string markerCore = text.Substring(markerLen);
+
+                string coreTranslated = TranslateCore(markerCore);
+                if (!string.IsNullOrEmpty(coreTranslated)
+                    && !string.Equals(coreTranslated, markerCore, StringComparison.Ordinal)
+                    && ContainsCyrillic(coreTranslated)
+                    && ColorsPreserved(markerCore, coreTranslated))
+                {
+                    string withMarker = markerPrefix + coreTranslated;
+                    translationCache[text] = withMarker;
+                    producedOutputs[withMarker] = 1;
+                    return withMarker;
+                }
+                return text;
+            }
+
+            if (TryTranslateKnownRichWidget(text, out string richWidget)) return richWidget;
 
             // Вступление новой игры собирается из Text.txt с подстановкой даты/деревни
             // до перевода, поэтому обычные ключи с $day/$month не совпадают.
             string openingRu;
             if (TryTranslateOpeningStory(text, out openingRu)) return openingRu;
+
+            // Diaspora «Wilds»: дата подставляется в английский шаблон до перевода,
+            // поэтому ключи с =day=/=month= не совпадают — собираем вступление сами.
+            string wildsOpeningRu;
+            if (DiasporaSupport.TryTranslateWildsOpeningStory(text, out wildsOpeningRu)) return wildsOpeningRu;
 
             // Многоабзацные тексты (гравировки, описания): переводим по абзацам,
             // иначе шаблон не может совпасть с отдельной фразой внутри блока.
@@ -8758,6 +10308,26 @@ namespace RussianLocalization
             }
         }
 
+        // A handful of known widget payloads contain mixed Qud and Unity
+        // markup. Their exact entries must win before the generic markup parser.
+        private static bool TryTranslateKnownRichWidget(string text, out string result)
+        {
+            result = null;
+            if (string.IsNullOrEmpty(text)) return false;
+            if (text.IndexOf("ACTIVE EFFECTS:", StringComparison.Ordinal) < 0
+                && !(text.StartsWith("<color=", StringComparison.Ordinal)
+                     && text.IndexOf("сохранение:", StringComparison.Ordinal) >= 0)
+                && !(text.StartsWith("The luster of the azure edge ", StringComparison.Ordinal)
+                     || text.StartsWith("Bell bronze is shaped to a point ", StringComparison.Ordinal))
+                && !(text.StartsWith("<color=", StringComparison.Ordinal)
+                     && text.IndexOf("Physical features:", StringComparison.Ordinal) >= 0
+                     && text.IndexOf("Equipped:", StringComparison.Ordinal) >= 0))
+                return false;
+            return staticDictionary.TryGetValue(text, out result)
+                && !string.IsNullOrEmpty(result)
+                && ContainsCyrillic(result);
+        }
+
         private const string VersionBannerMarker = "Версия игры";
 
         private static string EnsureVersionBannerAttribution(string text)
@@ -8767,7 +10337,7 @@ namespace RussianLocalization
             {
                 return System.Text.RegularExpressions.Regex.Replace(
                     text,
-                    @"Перевод\s+v\d+\.\d+(?:\.\d+)?(?:\.\d+)?\s+by\s+memasevich",
+                    @"Перевод(?:ов)?\s+v\d+\.\d+(?:\.\d+)?(?:\.\d+)?\s+by\s+memasevich",
                     VersionBannerCredit,
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             }
@@ -9297,7 +10867,18 @@ namespace RussianLocalization
                         if (m.Groups["amt"].Success)
                         {
                             string amt = m.Groups["amt"].Value;
-                            return $"[начать водный ритуал; {amt} драм воды]";
+                            string liquid = m.Groups["liq"].Value.Trim();
+                            string key = liquid.TrimEnd('}').Trim().ToLowerInvariant();
+                            switch (key)
+                            {
+                                case "water":
+                                case "fresh water": liquid = "воды"; break;
+                                case "oil": liquid = "масла"; break;
+                                case "blood": liquid = "крови"; break;
+                                case "slime": liquid = "слизи"; break;
+                                default: return m.Value;
+                            }
+                            return $"[начать водный ритуал; {amt} {RitualDramUnit(amt)} {liquid}]";
                         }
                         return "[начать водный ритуал]";
                     });
@@ -9429,7 +11010,7 @@ namespace RussianLocalization
 
             // Если паттерн/словарь матчит схлопнутый блок целиком — берём его (игра сама перевернёт).
 
-            if (text.IndexOf('\n') >= 0)
+            if (text.IndexOf('\n') >= 0 && text.IndexOf("\n\n", StringComparison.Ordinal) < 0)
 
             {
 
@@ -10080,7 +11661,7 @@ namespace RussianLocalization
             if (!IsEnabled) return text;
             EnsureInitialized();
             long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-            string translated = TranslateMarkup(text, 0);
+            string translated = PolishObservedProse(text, TranslateMarkup(text, 0));
             long stopTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             double elapsedMs = (stopTicks - startTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
@@ -11391,8 +12972,15 @@ namespace RussianLocalization
 
         public static string TranslateText(string text, bool forceWordReplacement = false)
         {
+            if (IsSpiceQueryString(text)) return text;
+            string openingText;
+            if (TryTranslateOpeningStory(text, out openingText)) return openingText;
+            if (DiasporaSupport.TryTranslateWildsOpeningStory(text, out openingText)) return openingText;
+            string canyon = Patches.CanyonTravelText.Repair(text);
+            if (!string.Equals(canyon, text, StringComparison.Ordinal)) return canyon;
+            if (TranslationEngine.IsEnabled && TryTranslateFixedUiText(text, out string warning)) return warning;
             long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-            string translated = TranslateTextCore(text, forceWordReplacement);
+            string translated = Patches.CanyonTravelText.Repair(PolishObservedProse(text, TranslateTextCore(text, forceWordReplacement)));
             long stopTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             double elapsedMs = (stopTicks - startTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
@@ -12346,6 +13934,12 @@ namespace RussianLocalization
                         if (string.Equals(vh[i], "ifplayerplural", StringComparison.Ordinal)) continue;
                         if (!kh.Contains(vh[i])) { ok = false; break; }
                     }
+                    if (!ok && kh.Count == 1 && kh[0] == "subject.Does"
+                        && vh.Count == 1 && vh[0] == "subject.T"
+                        && key.IndexOf("=subject.Does:slip=", StringComparison.Ordinal) >= 0)
+                    {
+                        ok = true;
+                    }
                     if (!ok) { skipped++; continue; }
 
                     templateDictionary[key] = val;
@@ -12586,7 +14180,14 @@ namespace RussianLocalization
         {
             if (string.IsNullOrEmpty(text)) return text;
 
-            string[] words = text.Split(' ');
+            // 2026-12-11: пословный проход не должен видеть игровые токены. Проверка
+            // «слово заканчивается на '='» ниже спасает только голый =name=: токен
+            // в скобках ("[=modifier=]") и токен с '|' ("=radius|color:C=") она
+            // пропускает, после чего word_dictionary переводит ИМЯ токена.
+            var protectedTokens = new List<string>();
+            string maskedText = MaskGameTokensForWordPass(text, protectedTokens);
+
+            string[] words = maskedText.Split(' ');
             if (words.Length == 0) return text;
 
             // Слова результата + пометка «слово взято из word_dictionary» (лемма в именительном).
@@ -12771,7 +14372,101 @@ namespace RussianLocalization
             {
                 LogError("[RussianLocalization] Word replacement declension failed: " + ex.Message);
             }
-            return result;
+            return RestoreGameTokensAfterWordPass(result, protectedTokens);
+        }
+
+        // Маркеры маскировки: \u0001T<n>\u0002. Без пробелов и '=', поэтому остаются
+        // одним «словом» для Split(' ') и не находятся в word_dictionary.
+        private static string MaskGameTokensForWordPass(string text, List<string> tokens)
+        {
+            var sb = new StringBuilder(text.Length + 16);
+            int i = 0;
+            while (i < text.Length)
+            {
+                char c = text[i];
+
+                if (c == '=')
+                {
+                    int end = text.IndexOf('=', i + 1);
+                    int nl = text.IndexOf('\n', i + 1);
+                    if (end > i + 1 && (nl < 0 || end < nl) && end - i <= 301)
+                    {
+                        tokens.Add(text.Substring(i, end - i + 1));
+                        sb.Append('\u0001').Append('T').Append(tokens.Count - 1).Append('\u0002');
+                        i = end + 1;
+                        continue;
+                    }
+                }
+
+                if (c == '{' && i + 1 < text.Length && text[i + 1] == '{')
+                {
+                    int end = text.IndexOf("}}", i + 2, StringComparison.Ordinal);
+                    if (end > i)
+                    {
+                        tokens.Add(text.Substring(i, end - i + 2));
+                        sb.Append('\u0001').Append('T').Append(tokens.Count - 1).Append('\u0002');
+                        i = end + 2;
+                        continue;
+                    }
+                }
+
+                if (c == '[' && i + 2 < text.Length && text[i + 2] == ']' &&
+                    char.IsLetterOrDigit(text[i + 1]))
+                {
+                    tokens.Add(text.Substring(i, 3));
+                    sb.Append('\u0001').Append('T').Append(tokens.Count - 1).Append('\u0002');
+                    i += 3;
+                    continue;
+                }
+
+                if (c == '\n' || c == '\r')
+                {
+                    tokens.Add(c.ToString());
+                    sb.Append('\u0001').Append('T').Append(tokens.Count - 1).Append('\u0002');
+                    i++;
+                    continue;
+                }
+
+                sb.Append(c);
+                i++;
+            }
+            return sb.ToString();
+        }
+
+        private static string RestoreGameTokensAfterWordPass(string text, List<string> tokens)
+        {
+            if (string.IsNullOrEmpty(text) || tokens == null || tokens.Count == 0) return text;
+
+            for (int i = tokens.Count - 1; i >= 0; i--)
+                text = text.Replace("\u0001T" + i + "\u0002", tokens[i]);
+
+            if (text.IndexOf('\u0001') >= 0)
+            {
+                var sb = new StringBuilder(text.Length);
+                int i = 0;
+                while (i < text.Length)
+                {
+                    if (text[i] == '\u0001')
+                    {
+                        int end = text.IndexOf('\u0002', i + 1);
+                        if (end > i + 1 && text[i + 1] == 'T')
+                        {
+                            int idx;
+                            if (int.TryParse(text.Substring(i + 2, end - i - 2), out idx) &&
+                                idx >= 0 && idx < tokens.Count)
+                            {
+                                sb.Append(tokens[idx]);
+                                i = end + 1;
+                                continue;
+                            }
+                        }
+                    }
+                    sb.Append(text[i]);
+                    i++;
+                }
+                text = sb.ToString();
+            }
+            return text;
         }
 
         // Границы «ядра» токена: краевую пунктуацию, экранированные "&&" и цветокоды "&X"
@@ -13520,6 +15215,127 @@ namespace RussianLocalization
 
         }
 
+        // 2026-12-11: СТРАХОВКА ЦВЕТНОСТИ. Если перевод потерял/добавил цветовые теги,
+        // &-коды или {{...}}-обёртки, лучше вернуть оригинал, чем получить «протёкший» цвет.
+        private static readonly System.Text.RegularExpressions.Regex BraceTagRegex =
+            new System.Text.RegularExpressions.Regex(@"\{\{([A-Za-z0-9_]+)\|",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly System.Text.RegularExpressions.Regex EqTokenRegex =
+            new System.Text.RegularExpressions.Regex(@"=[^=\r\n]{1,300}=",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        // Имена переменных, у которых содержимое — технический идентификатор (иконка, клавиша),
+        // его нельзя переводить вообще: =glyph:ChargenBullet=, =commandKey:Accept=.
+        private static readonly HashSet<string> OpaqueEqHeads = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "glyph", "commandKey", "sound", "tile", "color", "image"
+        };
+
+        private static string EqHead(string token)
+        {
+            int colon = token.IndexOf(':');
+            string inner = colon > 0 ? token.Substring(1, colon - 1) : token.Substring(1, token.Length - 2);
+            int bar = inner.IndexOf('|');
+            return bar >= 0 ? inner.Substring(0, bar) : inner;
+        }
+
+        private static string EqBody(string token)
+        {
+            int colon = token.IndexOf(':');
+            if (colon <= 0) return "";
+            return token.Substring(colon + 1, token.Length - colon - 2);
+        }
+
+        private static string NoWhitespace(string s)
+        {
+            return System.Text.RegularExpressions.Regex.Replace(s ?? "", @"\s+", "");
+        }
+
+        private static Dictionary<string, int> BraceTagCounts(string s)
+        {
+            var map = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (System.Text.RegularExpressions.Match m in BraceTagRegex.Matches(s ?? ""))
+            {
+                string k = m.Groups[1].Value;
+                int n;
+                map.TryGetValue(k, out n);
+                map[k] = n + 1;
+            }
+            return map;
+        }
+
+        private static int CountAmpColorCodes(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return 0;
+            int n = 0;
+            for (int i = 0; i + 1 < s.Length; i++)
+            {
+                if (s[i] == '&' && ((s[i + 1] >= 'A' && s[i + 1] <= 'Z') || (s[i + 1] >= 'a' && s[i + 1] <= 'z')))
+                    n++;
+            }
+            return n;
+        }
+
+        private static bool ColorsPreserved(string src, string dst)
+        {
+            if (string.IsNullOrEmpty(src)) return true;
+            if (string.IsNullOrEmpty(dst)) return false;
+
+            // Быстрый выход: в строке нет ни цветов, ни разметки — проверять нечего.
+            if (src.IndexOf('<') < 0 && src.IndexOf('&') < 0 &&
+                src.IndexOf("{{", StringComparison.Ordinal) < 0 && src.IndexOf('=') < 0)
+                return true;
+
+            int so = CountOccurrences(src, "<color=");
+            int doo = CountOccurrences(dst, "<color=");
+            if (so != doo) return false;
+
+            int sc = CountOccurrences(src, "</color>");
+            int dc = CountOccurrences(dst, "</color>");
+            if (sc != dc) return false;
+
+            // В самом переводе теги обязаны быть сбалансированы, иначе цвет «протекает».
+            if (doo != dc) return false;
+
+            if (CountAmpColorCodes(src) != CountAmpColorCodes(dst)) return false;
+
+            var a = BraceTagCounts(src);
+            var b = BraceTagCounts(dst);
+            if (a.Count != b.Count) return false;
+            foreach (var kv in a)
+            {
+                int n;
+                if (!b.TryGetValue(kv.Key, out n) || n != kv.Value) return false;
+            }
+
+            // =...=-токены: число, порядок «голов» и отсутствие лишних пробелов внутри.
+            var se = EqTokenRegex.Matches(src);
+            var de = EqTokenRegex.Matches(dst);
+            if (se.Count != de.Count) return false;
+            for (int i = 0; i < se.Count; i++)
+            {
+                string sTok = se[i].Value;
+                string dTok = de[i].Value;
+                string sHead = EqHead(sTok);
+                string dHead = EqHead(dTok);
+
+                if (!string.Equals(sHead, dHead, StringComparison.Ordinal)) return false;
+
+                // Технические токены обязаны совпасть побайтово (кроме допустимого перевода
+                // текстовых литералов после ':' у =...if:...=).
+                if (OpaqueEqHeads.Contains(sHead) && !string.Equals(sTok, dTok, StringComparison.Ordinal))
+                    return false;
+
+                // Пробелы внутри токена, которых не было в оригинале, ломают подстановку.
+                if (!string.Equals(sTok, dTok, StringComparison.Ordinal)
+                    && string.Equals(NoWhitespace(sTok), NoWhitespace(dTok), StringComparison.Ordinal))
+                    return false;
+            }
+
+            return true;
+        }
+
 
 
         private static void LogTranslationDefect(string kind, string original, string translated, string details)
@@ -13906,10 +15722,7 @@ namespace RussianLocalization
         }
 
         // 2026-12-04: логи пишутся ТОЛЬКО в локальной (не-Workshop) сборке.
-        // - Steam Workshop: выключено по умолчанию (у игроков не должно быть записи на диск,
-        //   роста словарей и просадок). Включить можно только явным enable_text_logging.txt.
-        // - Локальная папка мода (разработчик): включено по умолчанию,
-        //   отключается файлом disable_text_logging.txt.
+        // Подробные журналы включаются только явным маркером независимо от способа установки.
         private static void ApplyTextLoggingPreference(string modPath)
         {
             try
@@ -13923,9 +15736,8 @@ namespace RussianLocalization
                 bool enableMarker = !string.IsNullOrEmpty(modPath) && File.Exists(Path.Combine(modPath, "enable_text_logging.txt"));
                 bool disableMarker = !string.IsNullOrEmpty(modPath) && File.Exists(Path.Combine(modPath, "disable_text_logging.txt"));
 
-                // Workshop: по умолчанию выключено, включается только явным файлом.
-                // Локальная сборка: по умолчанию включено, выключается файлом.
-                bool enabled = workshop ? enableMarker : !disableMarker;
+                // Отключение имеет приоритет, если остались оба маркера.
+                bool enabled = enableMarker && !disableMarker;
 
                 EnableAllGameplayTextLogging = enabled;
                 EnableUntranslatedLogging = enabled;
@@ -15079,7 +16891,7 @@ namespace RussianLocalization
         /// </summary>
 
         private static readonly System.Text.RegularExpressions.Regex ProtectedMarkupRegex =
-            new System.Text.RegularExpressions.Regex(@"<[^>]+>|\{\{[^}]+\}\}|=[a-zA-Z0-9_.:\u0400-\u04FF\- ]+(=[a-zA-Z0-9_.:\u0400-\u04FF\- ]+)*=|=verb:[^=]+=|%[A-Za-z0-9_]+%",
+            new System.Text.RegularExpressions.Regex(@"<[^>]+>|\{\{[^}]+\}\}|=[^=\r\n]{1,300}=|%[A-Za-z0-9_]+%",
                 System.Text.RegularExpressions.RegexOptions.Compiled);
 
         internal static string NormalizeRussianText(string text)
@@ -16513,6 +18325,211 @@ namespace RussianLocalization
         public static bool _welcomePopupShown = false;
         private static float _welcomePopupDelay = 0.6f;
 
+        // 2026-12-11: OpeningStory.Display(string Text) — последняя воронка перед Popup.Show.
+        // Игра собирает вступление из АНГЛИЙСКОГО шаблона, подставляя $day/$month/village,
+        // поэтому обычные хуки его не видят. Ловим готовый текст здесь.
+        // 2026-12-11: имена активируемых способностей (нижняя панель: Sprint, Charge,
+        // Freezing Ray, Take Root...). AddAbility получает готовое английское имя
+        // и кладёт его в ActivatedAbilityEntry.DisplayName — переводим на входе.
+        // 2026-12-11: Strings._S возвращает строку БЕЗ перевода (в отличие от _T),
+        // поэтому теги панели способностей «off»/«on»/«disabled» оставались английскими.
+        // Патчим только эти короткие служебные строки, не трогая остальной _S.
+        public static void PatchStringsShortTags()
+        {
+            try
+            {
+                System.Type t = null;
+                foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    System.Type[] types;
+                    try { types = asm.GetTypes(); }
+                    catch (System.Reflection.ReflectionTypeLoadException rtle) { types = rtle.Types; }
+                    catch { continue; }
+                    foreach (var cand in types)
+                    {
+                        if (cand == null || cand.Name != "Strings") continue;
+                        bool has = false;
+                        foreach (var m in cand.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+                        {
+                            if (m.Name != "_S" || m.ReturnType != typeof(string)) continue;
+                            var ps = m.GetParameters();
+                            if (ps.Length >= 2 && ps[0].ParameterType == typeof(string) && ps[1].ParameterType == typeof(string))
+                            { has = true; break; }
+                        }
+                        if (has) { t = cand; break; }
+                    }
+                    if (t != null) break;
+                }
+                if (t == null)
+                {
+                    LogInfo("[RussianLocalization] Strings type not found — short tags patch skipped.");
+                    return;
+                }
+                var post = typeof(TranslationEngine).GetMethod("Strings_S_Postfix",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (post == null) return;
+
+                int patched = 0;
+                foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+                {
+                    if (m.Name != "_S" || m.ReturnType != typeof(string)) continue;
+                    var ps = m.GetParameters();
+                    if (ps.Length != 2 || ps[0].ParameterType != typeof(string) || ps[1].ParameterType != typeof(string)) continue;
+                    var harmony = new Harmony("com.russianlocalization.stringsshort." + patched);
+                    harmony.Patch(m, postfix: new HarmonyMethod(post));
+                    patched++;
+                }
+                LogInfo("[RussianLocalization] Patched Strings._S short tags: " + patched);
+            }
+            catch (Exception ex)
+            {
+                LogError("[RussianLocalization] PatchStringsShortTags error: " + ex.Message);
+            }
+        }
+
+        public static void Strings_S_Postfix(ref string __result)
+        {
+            if (string.IsNullOrEmpty(__result)) return;
+            switch (__result)
+            {
+                case "{{K|[{{y|off}}]}}": __result = "{{K|[{{y|выкл}}]}}"; break;
+                case "{{K|[{{g|on}}]}}": __result = "{{K|[{{g|вкл}}]}}"; break;
+                case "{{K|[disabled]}}": __result = "{{K|[отключено]}}"; break;
+            }
+        }
+
+        // 2026-12-11: страховка на случай, если Strings._S не патчится (в 2.0.213.28
+        // тип переехал). Эти теги — единственный английский текст в панели способностей.
+        private static string ReplaceShortToggleTags(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            if (text.IndexOf("{{y|off}}", StringComparison.Ordinal) >= 0)
+                text = text.Replace("{{K|[{{y|off}}]}}", "{{K|[{{y|выкл}}]}}");
+            if (text.IndexOf("{{g|on}}", StringComparison.Ordinal) >= 0)
+                text = text.Replace("{{K|[{{g|on}}]}}", "{{K|[{{g|вкл}}]}}");
+            if (text.IndexOf("{{K|[disabled]}}", StringComparison.Ordinal) >= 0)
+                text = text.Replace("{{K|[disabled]}}", "{{K|[отключено]}}");
+            return text;
+        }
+
+        public static void PatchAbilityNames()
+        {
+            try
+            {
+                var t = typeof(XRL.World.Parts.ActivatedAbilities);
+                var prefix = typeof(TranslationEngine).GetMethod("AddAbility_Prefix",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (prefix == null) return;
+
+                int patched = 0;
+                foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
+                {
+                    if (m.Name != "AddAbility" || m.IsGenericMethodDefinition) continue;
+                    var ps = m.GetParameters();
+                    if (ps.Length == 0 || ps[0].Name != "Name" || ps[0].ParameterType != typeof(string)) continue;
+                    var harmony = new Harmony("com.russianlocalization.abilitynames." + patched);
+                    harmony.Patch(m, prefix: new HarmonyMethod(prefix));
+                    patched++;
+                }
+                LogInfo("[RussianLocalization] Patched ActivatedAbilities.AddAbility: " + patched);
+            }
+            catch (Exception ex)
+            {
+                LogError("[RussianLocalization] PatchAbilityNames error: " + ex.Message);
+            }
+        }
+
+        public static void AddAbility_Prefix(ref string Name)
+        {
+            try
+            {
+                if (!Initialized || !IsEnabled || string.IsNullOrEmpty(Name)) return;
+                string tr = Translate(Name);
+                if (!string.IsNullOrEmpty(tr) && ContainsCyrillic(tr) && tr != Name)
+                    Name = tr;
+            }
+            catch { }
+        }
+
+        // 2026-12-11: в загруженном сейве DisplayName способностей — английские строки,
+        // сохранённые до установки мода. Проходим по AbilityByGuid и переводим.
+        public static void RetranslateLoadedAbilities()
+        {
+            try
+            {
+                var player = XRL.The.Player;
+                if (player == null) return;
+                var part = player.GetPart<XRL.World.Parts.ActivatedAbilities>();
+                if (part == null) return;
+
+                var fDict = typeof(XRL.World.Parts.ActivatedAbilities).GetField("AbilityByGuid",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var dict = fDict != null ? fDict.GetValue(part) as System.Collections.IDictionary : null;
+                if (dict == null) return;
+
+                int translated = 0;
+                foreach (var val in dict.Values)
+                {
+                    if (val == null) continue;
+                    var fName = val.GetType().GetField("DisplayName",
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    if (fName == null || fName.FieldType != typeof(string)) continue;
+                    string cur = fName.GetValue(val) as string;
+                    if (string.IsNullOrEmpty(cur) || ContainsCyrillic(cur)) continue;
+                    string tr = Translate(cur);
+                    if (!string.IsNullOrEmpty(tr) && ContainsCyrillic(tr) && tr != cur)
+                    {
+                        fName.SetValue(val, tr);
+                        translated++;
+                    }
+                }
+                if (translated > 0)
+                    LogInfo("[RussianLocalization] Retranslated loaded abilities: " + translated);
+            }
+            catch (Exception ex)
+            {
+                LogError("[RussianLocalization] RetranslateLoadedAbilities error: " + ex.Message);
+            }
+        }
+
+        public static void PatchOpeningStory()
+        {
+            try
+            {
+                var t = typeof(XRL.World.Parts.OpeningStory);
+                var m = t.GetMethod("Display",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance,
+                    null, new[] { typeof(string) }, null);
+                if (m == null)
+                {
+                    LogError("[RussianLocalization] OpeningStory.Display not found.");
+                    return;
+                }
+                var prefix = typeof(TranslationEngine).GetMethod("OpeningStory_Display_Prefix",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (prefix == null) return;
+                var harmony = new Harmony("com.russianlocalization.openingstory");
+                harmony.Patch(m, prefix: new HarmonyMethod(prefix));
+                LogInfo("[RussianLocalization] Patched OpeningStory.Display.");
+            }
+            catch (Exception ex)
+            {
+                LogError("[RussianLocalization] PatchOpeningStory error: " + ex.Message);
+            }
+        }
+
+        public static void OpeningStory_Display_Prefix(ref string Text)
+        {
+            try
+            {
+                if (!Initialized || !IsEnabled || string.IsNullOrEmpty(Text)) return;
+                string tr = Translate(Text);
+                if (!string.IsNullOrEmpty(tr) && ContainsCyrillic(tr))
+                    Text = tr;
+            }
+            catch { /* не ломаем вступление */ }
+        }
+
         public static void PatchWelcomeWindow()
         {
             try
@@ -16582,6 +18599,58 @@ namespace RussianLocalization
             catch (System.Exception ex)
             {
                 LogError("[RussianLocalization] PatchWelcomeWindow error: " + ex);
+            }
+        }
+
+        // 2026-12-11: [HarmonyPatch]-классы не применяются автоматически (PatchAll в моде нет),
+        // поэтому патч ExpandQuery регистрируем вручную. Он включает SpiceExpansionGuard:
+        // пока HistoryKit разворачивает spice-значения, общий перевод не работает —
+        // иначе "wealth"/"2D-grid" переводятся и игра не находит узлы истории.
+        public static void PatchHistoryExpandQuery()
+        {
+            try
+            {
+                var t = typeof(HistoryKit.HistoricStringExpander);
+                var patchType = typeof(HistoricStringExpander_ExpandQuery_Patch);
+                var guardType = typeof(SpiceGuardPatch);
+
+                var prefix = patchType.GetMethod("Prefix", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                var postfix = patchType.GetMethod("Postfix", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                var finalizer = patchType.GetMethod("Finalizer", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                var guardPrefix = guardType.GetMethod("Prefix", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                var guardFinalizer = guardType.GetMethod("Finalizer", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+
+                int patched = 0;
+                foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static))
+                {
+                    if (m.IsGenericMethodDefinition) continue;
+                    if (m.Name != "ExpandQuery" && m.Name != "DelegateExpandQuery" && m.Name != "InternalExpandQuery") continue;
+
+                    var harmony = new Harmony("com.russianlocalization.historyexpand." + m.Name);
+                    if (m.Name == "ExpandQuery")
+                    {
+                        // Публичный ExpandQuery: старый морфологический постфикс + guard.
+                        harmony.Patch(m,
+                            prefix: prefix != null ? new HarmonyMethod(prefix) : (guardPrefix != null ? new HarmonyMethod(guardPrefix) : null),
+                            postfix: postfix != null ? new HarmonyMethod(postfix) : null,
+                            finalizer: finalizer != null ? new HarmonyMethod(finalizer) : (guardFinalizer != null ? new HarmonyMethod(guardFinalizer) : null));
+                    }
+                    else
+                    {
+                        // DelegateExpandQuery/InternalExpandQuery идут мимо публичного метода
+                        // (через ReplaceBuilder) — им нужен только guard.
+                        harmony.Patch(m,
+                            prefix: guardPrefix != null ? new HarmonyMethod(guardPrefix) : null,
+                            finalizer: guardFinalizer != null ? new HarmonyMethod(guardFinalizer) : null);
+                    }
+                    patched++;
+                }
+
+                LogInfo("[RussianLocalization] Patched HistoricStringExpander expand methods (spice guard): " + patched);
+            }
+            catch (Exception ex)
+            {
+                LogError("[RussianLocalization] PatchHistoryExpandQuery error: " + ex.Message);
             }
         }
 
@@ -16848,8 +18917,10 @@ namespace RussianLocalization
                     "  {{W|• [F9] — открыть это окно с информацией снова в любой момент}}\n\n" +
                     "{{C|О процедурной генерации и тонкостях перевода:}}\n" +
                     "{{Y|Я перерыл весь движок вдоль и поперёк, но закрыть процедурный текст на все 100% технически невозможно: часть слов и генераторов зашита глубоко в ядро логики игры и марковские цепи, а писать под каждый единичный обрывок отдельный regex-паттерн нерационально. При этом все сюжетные линии, 52 лорные книги разработчиков, трактаты Баратрума, стихи, дневники, свитки и фрески переведены полностью.}}\n\n" +
-                    "{{C|Планы на DLC:}}\n" +
-                    "{{Y|Перевод грядущего DLC гарантированно будет на 100%! Не так быстро, как хотелось бы, но работа обязательно будет доведена до конца.}}\n\n" +
+                    "{{C|Статус DLC Diaspora (1.0.23):}}\n" +
+                    (DiasporaSupport.HasDiaspora()
+                        ? "{{Y|DLC Diaspora обнаружен. Вся отображаемая статика DLC переведена: происхождения Wilds, новые мутации и их описания, предметы, способности, существа, книги, диалоги и вступления. Отдельно переведены имена способностей в нижней панели и подписи переключателей. Автоматический аудит по файлам DLC не находит ни одной непереведённой строки — остались только технические идентификаторы, которые переводить нельзя.}}\n\n"
+                        : "{{Y|DLC Diaspora не обнаружен — мод работает с базовой игрой. Если вы установите Diaspora, русификатор подхватит его автоматически: перезапуск и переустановка не нужны.}}\n\n") +
                     "{{C|Как помочь проекту:}}\n" +
                     "{{Y|Если вы увидели непереведённый текст в описании или ошибку — присылайте логи (инструкция в описании мода), либо открывайте Issue и Pull Request на нашем}} {{C|GitHub}}{{Y|. Вместе мы закроем перевод по максимуму!}}\n\n" +
                     "{{Y|А если русификатор вам нравится — не поленитесь поставить лайк и добавить в избранное в}} {{C|Steam Workshop}}{{Y|! Это здорово помогает продвигать мод в топ и развивать наше русскоязычное сообщество.}}\n\n" +
@@ -17347,9 +19418,34 @@ namespace RussianLocalization
             return false;
         }
 
+        private static readonly HashSet<string> ReviewedBookTitles = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "{{W|On the Origins and Nature of the Dark Calculus}}",
+            "{{W|a sheet of torn graph paper}}",
+            "{{W|On Humanoid Mimicry of Animals and Plants}}",
+            "{{W|Frivolous Lives, Vol. I}}",
+            "{{W|Across Moghra'yi, Vol. I: The Sunderlies}}",
+            "{{W|Across Moghra'yi, Vol. II: Athenreach}}",
+            "{{W|Across Moghra'yi, Vol. III: Oth, the Free City}}",
+            "{{W|The Canticles Chromaic, Verses XVII-XXIV}}",
+            "{{W|From \"The Peerage of Qud and Genealogy of the Noble Families\"}}",
+            "{{W|The Black Glass}}",
+            "{{W|Eta and the Earthling, Canto I}}",
+            "{{W|Va'am Remembers}}",
+            "{{W|Kah Remembers}}",
+            "{{W|Nacham Remembers}}",
+            "{{W|Dagasha Remembers}}",
+            "{{W|History of Joppa, Vol. 1}}",
+            "{{W|History of Joppa, Vol. 2}}",
+        };
+
         private static string TranslateBookTitle(string title)
         {
             if (string.IsNullOrEmpty(title)) return title;
+            title = title.Replace("Обжигающий: Steely Смерть Жёлоб", "Обжигающий: стальной жёлоб смерти");
+            if (ReviewedBookTitles.Contains(title) && staticDictionary.TryGetValue(title, out string reviewed))
+                return reviewed;
+
 
             string whole = Translate(title);
             bool wholeHasEnglish = false;
@@ -17551,6 +19647,12 @@ namespace RussianLocalization
                 if (!Initialized || !IsEnabled || string.IsNullOrEmpty(__result)) return;
                 if (ContainsCyrillic(__result)) return;
 
+                // 2026-12-08: не переводим однословные элементы имени со строчной буквы.
+                // Генератор имён склеивает их с латинскими слогами, и словарный перевод
+                // давал "Fragileweкорень", "Suxerпатер", "Шуggavah". Строчная буква —
+                // признак морфемы ("root", "pater"), а не готового имени ("Joppa").
+                if (__result.IndexOf(' ') < 0 && char.IsLower(__result[0])) return;
+
                 string ru;
                 if (TryTranslateNameTemplate(__result, out ru))
                 {
@@ -17577,16 +19679,21 @@ namespace RussianLocalization
             if (!joppa && !alt) return false;
 
             var m = System.Text.RegularExpressions.Regex.Match(text,
-                @"On the (?<day>\d+)(?:st|nd|rd|th) of (?<month>.+?), you arrive at the (?:village of|oasis-hamlet of) (?<village>.+?)\.",
+                @"On the (?<day>\d+)(?:st|nd|rd|th|-[a-zA-Zа-яА-Я]{1,3})[ \t]+(?:of[ \t]+)?[""'‘’]?(?<month>[^\r\n,]+?),[ \t]+you arrive at the (?:village of|oasis-hamlet of) (?<village>[^\r\n]+?)\.",
                 System.Text.RegularExpressions.RegexOptions.Singleline);
             if (!m.Success) return false;
 
             string day = m.Groups["day"].Value;
             string month = m.Groups["month"].Value.Trim();
             string village = m.Groups["village"].Value;
+            // The alternate opening may receive a TMP color span that starts outside
+            // the village capture. Strip just the color tags before transliterating the name.
+            village = System.Text.RegularExpressions.Regex.Replace(village,
+                @"</color>|<color=#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?>", "",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             village = System.Text.RegularExpressions.Regex.Replace(village, @"\{\{[^{}|]*\|", "");
             village = village.Replace("}}", "");
-            village = System.Text.RegularExpressions.Regex.Replace(village, @"&[A-Za-z]", "").Trim();
+            village = TransliterateLatinName(System.Text.RegularExpressions.Regex.Replace(village, @"&[A-Za-z]", "").Trim());
 
             string ruMonth = TranslateText(month);
             if (string.IsNullOrEmpty(ruMonth) || !ContainsCyrillic(ruMonth)) ruMonth = month;
@@ -17594,13 +19701,13 @@ namespace RussianLocalization
             string intro;
             if (joppa)
             {
-                intro = "В день " + day + "-го месяца " + ruMonth +
+                intro = "В " + day + "-й день месяца " + ruMonth +
                         " вы прибываете в оазис-деревушку Джоппа на дальнем краю Могхра'йи, Великой Соляной Пустыни.\n\n" +
                         "Вокруг вас фермеры-влаговоды ухаживают за рощами изумрудной водной лозы. Тут есть хижины, сложенные из каменной соли и рассольника.";
             }
             else
             {
-                intro = "В день " + day + "-го месяца " + ruMonth + " вы прибываете в деревню " + village + ".";
+                intro = "В " + day + "-й день месяца " + ruMonth + " вы прибываете в деревню " + village + ".";
             }
 
             string horizon = "На горизонте джунгли Куда душат хромовые шпили и ржавые арки, вдавливая их в землю. " +
@@ -17667,6 +19774,90 @@ namespace RussianLocalization
             }
         }
 
+        private static bool TryTranslateEndCreditsPage(string page, out string translated)
+        {
+            translated = page;
+            if (page.IndexOf("{{C|Created by}}", StringComparison.Ordinal) < 0
+                || page.IndexOf("Kitfox Games", StringComparison.Ordinal) < 0
+                || page.IndexOf("{{C|Patrons}}", StringComparison.Ordinal) < 0)
+                return false;
+
+            // Keep credited names, handles, and display controls unchanged.
+            translated = page.Replace("{{C|Created by}}", "{{C|Создатели}}")
+                .Replace("{{C|Published by}}", "{{C|Издатель}}")
+                .Replace("{{C|Special thanks}}", "{{C|Особая благодарность}}")
+                .Replace("{{C|Patrons}}", "{{C|Поддержавшие игру}}")
+                .Replace("Brian Bucklew and Jason Grinblat", "Brian Bucklew и Jason Grinblat")
+                .Replace("QA && Additional Design - ", "Тестирование и доп. дизайн — ")
+                .Replace("QA, Additional Design, && - ", "Тестирование, доп. дизайн и программирование — ")
+                .Replace("Additional Writing && Design - ", "Доп. сценарий и дизайн — ")
+                .Replace("Additional Programming - ", "Доп. программирование — ")
+                .Replace("Additional Programming                          ~NBSP", "                                                 ~NBSP")
+                .Replace("Additional UI Design - ", "Доп. дизайн интерфейса — ")
+                .Replace("Additional Music - ", "Доп. музыка — ")
+                .Replace("Music - ", "Музыка — ")
+                .Replace("QA - ", "Тестирование — ")
+                .Replace("Tile Art - ", "Пиксель-арт — ")
+                .Replace("Sound Design - ", "Звуковой дизайн — ")
+                .Replace("Legal Counsel - ", "Юридическое сопровождение — ")
+                .Replace("Background Art - ", "Фоновый арт — ")
+                .Replace("Logo Art - ", "Дизайн логотипа — ")
+                .Replace("Community Management - ", "Работа с сообществом — ")
+                .Replace("Ivy Melinda && the mayor team", "Ivy Melinda и команда модераторов");
+            return true;
+        }
+
+
+        // This recipe is already partly localized on some code paths. Match the
+        // heading and both ingredient slots before fixing inflection or spacing.
+        private static readonly System.Text.RegularExpressions.Regex SkulkLavaRecipe =
+            new System.Text.RegularExpressions.Regex(
+                @"\A(?<head>\{\{[A-Za-z0-9_]+\|)(?:Skulk-Lava Compote|скалково-лавовый компот|компот из скулка и лавы)\}\}(?<break>(?:\r?\n){1,2})(?<qty>(?:\{\{[A-Za-z0-9_]+\|)?(?<n>\d{1,6})(?:\}\})?) *(?:portions? of congealed|порци(?:я|и|й) (?:застывшего|застывший|загустевший)) *(?<skulk>\{\{[A-Za-z0-9_]+\|)(?:skulk|скрытность|скулк(?:а)?)\}\}, *(?<qtyLava>(?:\{\{[A-Za-z0-9_]+\|)?(?<nLava>\d{1,6})(?:\}\})?) *(?:drams? of|драм(?:а|ов)?) (?<lava>\{\{[A-Za-z0-9_]+\|)(?:lava|лаву|лава|лавы)\}\}(?<end>\.?)",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        private static bool TryNormalizeSkulkLavaRecipe(string text, out string translated)
+        {
+            translated = null;
+            if (text.IndexOf("skulk", StringComparison.OrdinalIgnoreCase) < 0 &&
+                text.IndexOf("скулк", StringComparison.OrdinalIgnoreCase) < 0 &&
+                text.IndexOf("скрытность", StringComparison.OrdinalIgnoreCase) < 0) return false;
+            var m = SkulkLavaRecipe.Match(text);
+            if (!m.Success) return false;
+            int n = int.Parse(m.Groups["n"].Value);
+            string portion = n % 100 >= 11 && n % 100 <= 14 ? "порций" :
+                n % 10 == 1 ? "порция" : n % 10 >= 2 && n % 10 <= 4 ? "порции" : "порций";
+            string tail = text.Substring(m.Length)
+                .Replace("Can use Burrowing Claws at level 5-6.", "Можно использовать «Роющие когти» на 5–6-м уровне.")
+                .Replace("Можно использовать Роющие когти на уровне 5–6.", "Можно использовать «Роющие когти» на 5–6-м уровне.");
+            if (tail.Length > 0) tail = TranslateEffectSentences(tail);
+            translated = m.Groups["head"].Value + "Компот из скулка и лавы}}" + m.Groups["break"].Value +
+                m.Groups["qty"].Value + " " + portion + " застывшего " + m.Groups["skulk"].Value + "скулка}}, " +
+                m.Groups["qtyLava"].Value + " " + RitualDramUnit(m.Groups["nLava"].Value) + " " +
+                m.Groups["lava"].Value + "лавы}}." + tail;
+            return true;
+        }
+
+
+        private static readonly System.Text.RegularExpressions.Regex MeasuredGraveMoss =
+            new System.Text.RegularExpressions.Regex(
+                @"(?<where>(?:\A|(?<=\n)|(?<=,))[ \t]*)(?<qty>(?:\{\{[A-Za-z0-9_]+\|)?(?<n>\d{1,6})(?:\}\})?) *(?:portions? of|порци(?:я|и|й)) *(?:(?<color>\{\{[A-Za-z0-9_]+\|))?(?:crushed grave moss|раст[её]рт(?:ый|ого) могильн(?:ый|ого) м(?:ох|ха)|измельч[её]нн(?:ый|ого) могильн(?:ый|ого) м(?:ох|ха))(?(color)\}\})(?=$|[,.;\r\n])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        private static string FixMeasuredGraveMoss(string text)
+        {
+            if (text.IndexOf("grave moss", StringComparison.OrdinalIgnoreCase) < 0 &&
+                text.IndexOf("могильн", StringComparison.OrdinalIgnoreCase) < 0) return text;
+            return MeasuredGraveMoss.Replace(text, m =>
+            {
+                int n = int.Parse(m.Groups["n"].Value);
+                string unit = n % 100 >= 11 && n % 100 <= 14 ? "порций" :
+                    n % 10 == 1 ? "порция" : n % 10 >= 2 && n % 10 <= 4 ? "порции" : "порций";
+                var color = m.Groups["color"];
+                string ingredient = color.Success ? color.Value + "измельчённого могильного мха}}" : "измельчённого могильного мха";
+                return m.Groups["where"].Value + m.Groups["qty"].Value + " " + unit + " " + ingredient;
+            });
+        }
+
         public static void BookPage_Constructor_Prefix(ref string Title, ref string Data)
         {
             try
@@ -17681,9 +19872,31 @@ namespace RussianLocalization
 
                 if (string.IsNullOrEmpty(Data)) return;
 
+                if (TryNormalizeSkulkLavaRecipe(Data, out string recipePage))
+                {
+                    Data = recipePage;
+                    return;
+                }
+
+                if (TryTranslateEndCreditsPage(Data, out string creditsPage))
+                {
+                    Data = creditsPage;
+                    return;
+                }
+
+                Data = FixMeasuredGraveMoss(Data);
+
                 bool hasCyr, hasEng;
                 ScanAlpha(Data, out hasCyr, out hasEng);
                 if (hasCyr && !hasEng) return;
+
+                if ((Data.IndexOf("Aristocrat", StringComparison.Ordinal) >= 0 && Data.IndexOf("Ask a question.", StringComparison.Ordinal) >= 0
+                    || Data.IndexOf("QA && Additional Design - ", StringComparison.Ordinal) >= 0)
+                    && staticDictionary.TryGetValue(Data, out string authoredPage) && !string.IsNullOrEmpty(authoredPage))
+                {
+                    Data = authoredPage;
+                    return;
+                }
 
                 // 1. Точный ключ без разметки: игра может отдать страницу с &C-кодами,
                 //    а словарь хранит её с {{C|...}} — точный поиск такие страницы не находит.
@@ -18903,6 +21116,34 @@ namespace RussianLocalization
         }
 
 
+        // Ownership confirmations arrive after the game has resolved both objects.
+        // A book title can already be Russian while the warning itself is English.
+        private static bool TryTranslateOwnershipWarning(string source, out string translated)
+        {
+            translated = source;
+            const string opening = "You don't own ";
+            const string divider = ". Are you sure you want to take ";
+            if (string.IsNullOrEmpty(source) || source.Length > 1000
+                || !source.StartsWith(opening, StringComparison.OrdinalIgnoreCase)
+                || !source.EndsWith("?", StringComparison.Ordinal)) return false;
+            int split = source.IndexOf(divider, opening.Length, StringComparison.OrdinalIgnoreCase);
+            if (split <= opening.Length) return false;
+            string container = source.Substring(opening.Length, split - opening.Length).Trim();
+            string item = source.Substring(split + divider.Length, source.Length - split - divider.Length - 1).Trim();
+            if (container.Length == 0 || item.Length == 0 || container.Contains("\n") || item.Contains("\n")) return false;
+            foreach (string article in new[] { "this ", "that ", "the " })
+                if (container.StartsWith(article, StringComparison.OrdinalIgnoreCase))
+                {
+                    container = container.Substring(article.Length);
+                    break;
+                }
+            // Keep procedural titles and any valid placeholders, but translate the containing object's name.
+            if (!container.StartsWith("=", StringComparison.Ordinal)) container = Translate(container);
+            if (!item.StartsWith("=", StringComparison.Ordinal) && !ContainsCyrillic(item)) item = Translate(item);
+            translated = "Это не ваше: " + container + ". Всё равно взять " + item + "?";
+            return true;
+        }
+
         public static void Popup_Generic_Prefix(System.Reflection.MethodBase __originalMethod, object[] __args)
 
         {
@@ -18957,6 +21198,7 @@ namespace RussianLocalization
                             catch {}
                         }
 
+                        if (TryTranslateOwnershipWarning(s, out string ownership)) { __args[i] = ownership; continue; }
                         if (ContainsCyrillic(s)) continue;
                         string tr = Translate(s);
                         if (!string.IsNullOrEmpty(tr) && tr != s)
@@ -19447,6 +21689,13 @@ namespace RussianLocalization
 
                 if (Message.IndexOf('=') < 0) return;
 
+                // This allowlist is separate from the token-preserving general dictionary.
+                if (TryTranslateCuratedCreatureDescription(Message, out string creature))
+                {
+                    Message = creature;
+                    return;
+                }
+
                 string ru;
 
                 if (templateDictionary.TryGetValue(Message, out ru) && !string.IsNullOrEmpty(ru))
@@ -19469,6 +21718,38 @@ namespace RussianLocalization
 
         // Переводит __result, если в нём остался непереведённый английский.
 
+        /// <summary>
+        /// Слово из одних строчных латинских букв (возможно с дефисом/апострофом), без разметки,
+        /// цифр и пробелов — типичное значение spice-дерева истории, а не текст для показа.
+        /// </summary>
+        private static bool IsBareLowerWord(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length < 2 || s.Length > 40) return false;
+            bool hasLetter = false;
+            foreach (char c in s)
+            {
+                if (c >= 'a' && c <= 'z') { hasLetter = true; continue; }
+                if (c == '-' || c == '\'') continue;
+                return false;
+            }
+            return hasLetter;
+        }
+
+        private static bool LooksLikeBareIdValue(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length > 60) return false;
+            int words = 1;
+            foreach (char c in s)
+            {
+                if (c == '.' || c == ',' || c == '!' || c == '?' || c == ':' || c == ';' ||
+                    c == '<' || c == '>' || c == '{' || c == '}' || c == '=' || c == '&' ||
+                    c == '\n' || c == '\r' || c == '"' || c == '\'')
+                    return false;
+                if (c == ' ') words++;
+            }
+            return words <= 4;
+        }
+
         public static void GameText_VariableReplace_Postfix(ref string __result)
 
         {
@@ -19480,6 +21761,13 @@ namespace RussianLocalization
                 if (!Initialized || !IsEnabled) return;
 
                 if (string.IsNullOrEmpty(__result)) return;
+
+                // 2026-12-11: значения spice-дерева (id-ключи: wealth, 2D-grid,
+                // collapsed government) переводить нельзя — игра использует их как
+                // КЛЮЧИ узлов. Отличаем по форме: короткая строка без пунктуации,
+                // разметки и переводов строк, до 4 слов.
+                if (LooksLikeBareIdValue(__result)) return;
+                if (IsBareLowerWord(__result)) return;
 
                 // Быстрый пропуск: если уже есть кириллица и нет английского — переведено.
 
@@ -21471,9 +23759,21 @@ namespace RussianLocalization
 
             public static string TranslateTextStrict(string text)
             {
+                if (IsSpiceQueryString(text)) return text;
+
+                // 2026-12-11: вступление приходит сюда уже с подставленной датой
+                // ("On the 16-го of Uulu Ut...") и в цветной обёртке. Обычные ключи
+                // словаря тут не совпадают — собираем вступление вручную.
+                string openingStrict;
+                if (TryTranslateOpeningStory(text, out openingStrict)) return openingStrict;
+                if (DiasporaSupport.TryTranslateWildsOpeningStory(text, out openingStrict)) return openingStrict;
+
+                string canyon = Patches.CanyonTravelText.Repair(text);
+                if (!string.Equals(canyon, text, StringComparison.Ordinal)) return canyon;
+            if (TranslationEngine.IsEnabled && TryTranslateFixedUiText(text, out string warning)) return warning;
                 if (!TranslationEngine.IsEnabled) return text;
                 long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-                string translated = TranslateTextStrictCore(text);
+                string translated = Patches.CanyonTravelText.Repair(PolishObservedProse(text, TranslateTextStrictCore(text)));
                 long stopTicks = System.Diagnostics.Stopwatch.GetTimestamp();
                 double elapsedMs = (stopTicks - startTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
@@ -21499,6 +23799,7 @@ namespace RussianLocalization
 
 
             if (InternalGameKeys.Contains(text.Trim()) || IsKeyInBrackets(text)) return text;
+            if (TryTranslateKnownRichWidget(text, out string richWidget)) return richWidget;
 
 
 
@@ -25331,15 +27632,11 @@ namespace RussianLocalization
 
 
 
-    [HarmonyPatch(typeof(XRL.GenotypeFactory))]
-
+    // 2026-12-11: в 2.0.213 (Diaspora) у GenotypeFactory больше нет Init —
+    // Harmony-патч отключён, чтобы не сыпать MODERROR при загрузке.
     public static class GenotypeFactory_Patch
 
     {
-
-        [HarmonyPostfix]
-
-        [HarmonyPatch("Init")]
 
         public static void Init_Postfix()
 
@@ -25365,28 +27662,37 @@ namespace RussianLocalization
 
                         if (entry == null) continue;
 
-                        if (!string.IsNullOrEmpty(entry.DisplayName))
-
-                            entry.DisplayName = TranslationEngine.TranslateTextStrict(entry.DisplayName);
-
-                        if (entry.ExtraInfo != null)
-
+                        // 2026-12-11: API 2.0.213 (Diaspora): у GenotypeEntry больше нет
+                        // DisplayName/ExtraInfo — читаем через рефлексию, чтобы мод
+                        // работал и на старых, и на новых сборках.
+                        var genotypeType = entry.GetType();
+                        var titleField = genotypeType.GetField("Title");
+                        if (titleField != null)
                         {
-
-                            for (int i = 0; i < entry.ExtraInfo.Count; i++)
-
+                            string title = titleField.GetValue(entry) as string;
+                            if (!string.IsNullOrEmpty(title))
+                                titleField.SetValue(entry, TranslationEngine.TranslateTextStrict(title));
+                        }
+                        var displayField = genotypeType.GetField("DisplayName");
+                        if (displayField != null)
+                        {
+                            string display = displayField.GetValue(entry) as string;
+                            if (!string.IsNullOrEmpty(display))
+                                displayField.SetValue(entry, TranslationEngine.TranslateTextStrict(display));
+                        }
+                        var extraField = genotypeType.GetField("ExtraInfo");
+                        if (extraField != null)
+                        {
+                            var extra = extraField.GetValue(entry) as System.Collections.IList;
+                            if (extra != null)
                             {
-
-                                if (!string.IsNullOrEmpty(entry.ExtraInfo[i]))
-
+                                for (int i = 0; i < extra.Count; i++)
                                 {
-
-                                    entry.ExtraInfo[i] = TranslationEngine.TranslateTextStrict(entry.ExtraInfo[i]);
-
+                                    string line = extra[i] as string;
+                                    if (!string.IsNullOrEmpty(line))
+                                        extra[i] = TranslationEngine.TranslateTextStrict(line);
                                 }
-
                             }
-
                         }
 
                     }
@@ -25411,8 +27717,8 @@ namespace RussianLocalization
 
 
 
-    [HarmonyPatch(typeof(XRL.SubtypeFactory))]
-
+    // 2026-12-11: в 2.0.213 Classes/Subtypes — статические поля, а не getter'ы.
+    // Патчи на getter'ы отключены, иначе MODERROR и срыв PatchAll.
     public static class SubtypeFactory_Patch
 
     {
@@ -25427,10 +27733,8 @@ namespace RussianLocalization
 
         // Поэтому работаем через рефлексию — это совместимо с любой версией.
 
-        [HarmonyPostfix]
-
-        [HarmonyPatch("Classes", MethodType.Getter)]
-
+        // 2026-12-11: getter'ы Classes/Subtypes больше не существуют — методы оставлены
+        // без Harmony-атрибутов, чтобы PatchAll не падал. Перевод подтипов — на словаре.
         public static void Classes_Getter_Postfix(object __result)
 
         {
@@ -25440,10 +27744,6 @@ namespace RussianLocalization
         }
 
 
-
-        [HarmonyPostfix]
-
-        [HarmonyPatch("Subtypes", MethodType.Getter)]
 
         public static void Subtypes_Getter_Postfix(object __result)
 
@@ -25565,11 +27865,293 @@ namespace RussianLocalization
 
 
 
-    [HarmonyPatch(typeof(XRL.MutationFactory))]
+    // 2026-12-11: в 2.0.213 у MutationFactory нет Init; патч отключён.
+    // TranslateMutations() вызывается из общего хука инициализации.
+
+    // 2.0.213: ModManager.ResetModSensitiveStaticCaches() вызывает [ModSensitiveCacheInit]
+    // TemplateFactory.Init(), который делает Repository.Clear() и перечитывает ТОЛЬКО
+    // XML с корнем "templates". Шаблоны описаний мутаций ("Mutation.<Name>.Description")
+    // и способностей ("ActivatedAbility.<Command>") регистрируются из других корней
+    // (Mutations.xml / ActivatedAbilities.xml) при загрузке данных и после этого сброса
+    // теряются — в итоге в экране создания персонажа вместо описания показывается
+    // литерал "<description>" (fallback BaseMutation.GetDescription()).
+    // Восстанавливаем их сразу после каждого сброса кэшей.
+    [XRL.HasModSensitiveStaticCache]
+    // 2.0.213.28: API снова изменился (ModManager.AfterModSensitiveReset, XmlDataHelper.Strict,
+    // HandleNodes(...) и namespace TemplateFactory стали недоступны на этапе компиляции).
+    // Поэтому весь доступ — только через рефлексию: мод компилируется на любой 2.0.213.x,
+    // а если API нет — восстановление шаблонов просто тихо пропускается.
+    // 2.0.213.28: определяем наличие DLC Diaspora только через рефлексию —
+    // мод должен одинаково работать и с DLC, и без него.
+
+
+    public static class ExternalTemplateRestore
+    {
+        private static bool _busy;
+        private static bool _subscribed;
+        private static int _count;
+        private static System.Reflection.MethodInfo _loadTemplate;
+
+        public static void Subscribe()
+        {
+            if (_subscribed) return;
+            _subscribed = true;
+            try
+            {
+                var ev = typeof(XRL.ModManager).GetEvent("AfterModSensitiveReset",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (ev == null) return;
+                var handler = typeof(ExternalTemplateRestore).GetMethod("Restore",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (handler == null) return;
+                var del = System.Delegate.CreateDelegate(ev.EventHandlerType, handler);
+                ev.AddEventHandler(null, del);
+            }
+            catch { /* старые/новые версии без события */ }
+        }
+
+        public static void Restore()
+        {
+            if (_busy) return;
+            _busy = true;
+            _count = 0;
+            try
+            {
+                RestoreRoot("mutations", "mutation");
+                RestoreRoot("activatedabilities", "ability");
+                if (_count > 0)
+                    UnityEngine.Debug.Log("[RussianLocalization] External templates restored: " + _count);
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogWarning("[RussianLocalization] External template restore: " + ex.Message);
+            }
+            finally { _busy = false; }
+        }
+
+        private static System.Reflection.MethodInfo LoadTemplateMethod()
+        {
+            if (_loadTemplate != null) return _loadTemplate;
+            try
+            {
+                foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    System.Type[] types;
+                    try { types = asm.GetTypes(); }
+                    catch (System.Reflection.ReflectionTypeLoadException e) { types = e.Types; }
+                    catch { continue; }
+                    foreach (var t in types)
+                    {
+                        if (t == null || t.Name != "TemplateFactory") continue;
+                        var mi = t.GetMethod("LoadTemplateFromExternal",
+                            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                        if (mi == null) continue;
+                        var ps = mi.GetParameters();
+                        if (ps.Length != 2 || ps[0].ParameterType != typeof(string)) continue;
+                        _loadTemplate = mi;
+                        return mi;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static void RestoreRoot(string root, string element)
+        {
+            var mi = LoadTemplateMethod();
+            if (mi == null) return;
+            try
+            {
+                var dm = typeof(XRL.DataManager);
+                var yield = dm.GetMethod("YieldXMLStreamsWithRoot",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (yield == null) return;
+                var seq = yield.Invoke(null, new object[] { root }) as System.Collections.IEnumerable;
+                if (seq == null) return;
+                foreach (var stream in seq)
+                {
+                    var xml = stream as XRL.XmlDataHelper;
+                    if (xml == null) continue;
+                    RestoreStream(xml, element, mi);
+                }
+            }
+            catch { }
+        }
+
+        private static void RestoreStream(XRL.XmlDataHelper xml, string element, System.Reflection.MethodInfo mi)
+        {
+            try
+            {
+                string current = null;
+                while (xml.Read())
+                {
+                    if (xml.NodeType == System.Xml.XmlNodeType.Element)
+                    {
+                        if (xml.Name == element)
+                        {
+                            current = element == "ability" ? xml.GetAttribute("Command") : xml.GetAttribute("Name");
+                        }
+                        else if (!string.IsNullOrEmpty(current) &&
+                                 (xml.Name == "description" || xml.Name == "leveltext"))
+                        {
+                            string id;
+                            if (element == "ability")
+                                id = "ActivatedAbility." + current;
+                            else
+                                id = "Mutation." + current + (xml.Name == "leveltext" ? ".LevelText" : ".Description");
+                            try
+                            {
+                                mi.Invoke(null, new object[] { id, xml });
+                                _count++;
+                            }
+                            catch { }
+                        }
+                    }
+                    else if (xml.NodeType == System.Xml.XmlNodeType.EndElement && xml.Name == element)
+                    {
+                        current = null;
+                    }
+                }
+            }
+            catch { }
+        }
+    }
+
+    public static class TranslationSelfTest
+    {
+        private static readonly System.Text.RegularExpressions.Regex TokenRx =
+            new System.Text.RegularExpressions.Regex(@"\{\{[^{}]*\}\}|\[\[|\]\]|<[^>]+>|=[^=\s][^=]*=|\n|\u25b6",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly System.Text.RegularExpressions.Regex CyrRx =
+            new System.Text.RegularExpressions.Regex(@"[\u0400-\u04FF]",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly System.Text.RegularExpressions.Regex LatinWordRx =
+            new System.Text.RegularExpressions.Regex(@"[A-Za-z]{3,}",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static List<string> Tokens(string s)
+        {
+            var list = new List<string>();
+            foreach (System.Text.RegularExpressions.Match m in TokenRx.Matches(s ?? ""))
+            {
+                string v = m.Value;
+                if (v.StartsWith("{{", StringComparison.Ordinal))
+                {
+                    // Сравниваем только имя тега: {{fiery|flaming}} и {{fiery|пламенный}} — одна форма.
+                    int bar = v.IndexOf('|');
+                    v = bar >= 0 ? v.Substring(0, bar + 1) : v;
+                }
+                list.Add(v);
+            }
+            list.Sort(StringComparer.Ordinal);
+            return list;
+        }
+
+        public static void RunIfRequested()
+        {
+            try
+            {
+                string dir = TranslationEngine.CachedModPath;
+                if (string.IsNullOrEmpty(dir)) return;
+                string inPath = System.IO.Path.Combine(dir, "selftest_input.json");
+                if (!System.IO.File.Exists(inPath)) return;
+
+                string raw = System.IO.File.ReadAllText(inPath, System.Text.Encoding.UTF8);
+                object parsed = Newtonsoft.Json.JsonConvert.DeserializeObject<object>(raw);
+
+                var input = new List<string>();
+                if (parsed is Newtonsoft.Json.Linq.JArray jarr)
+                {
+                    foreach (var t in jarr) if (t != null) input.Add(t.ToString());
+                }
+                else if (parsed is Newtonsoft.Json.Linq.JObject jobj && jobj["strings"] is Newtonsoft.Json.Linq.JArray jarr2)
+                {
+                    foreach (var t in jarr2) if (t != null) input.Add(t.ToString());
+                }
+                if (input.Count == 0)
+                {
+                    UnityEngine.Debug.LogWarning("[RussianLocalization] selftest: no strings in selftest_input.json");
+                    return;
+                }
+
+                var results = new List<Dictionary<string, object>>(input.Count);
+                int changed = 0, cyr = 0, tokenBad = 0, latinLeft = 0;
+
+                foreach (string s in input)
+                {
+                    string tr = TranslationEngine.Translate(s);
+                    if (string.IsNullOrEmpty(tr)) tr = s;
+
+                    bool isChanged = !string.Equals(tr, s, StringComparison.Ordinal);
+                    bool hasCyr = CyrRx.IsMatch(tr);
+                    var tin = Tokens(s);
+                    var tout = Tokens(tr);
+                    bool tokensOk = tin.Count == tout.Count;
+                    if (tokensOk)
+                    {
+                        for (int i = 0; i < tin.Count; i++)
+                        {
+                            if (!string.Equals(tin[i], tout[i], StringComparison.Ordinal)) { tokensOk = false; break; }
+                        }
+                    }
+
+                    var latin = new List<string>();
+                    foreach (System.Text.RegularExpressions.Match m in LatinWordRx.Matches(TokenRx.Replace(tr, " ")))
+                        latin.Add(m.Value);
+
+                    if (isChanged) changed++;
+                    if (hasCyr) cyr++;
+                    if (!tokensOk) tokenBad++;
+                    if (latin.Count > 0) latinLeft++;
+
+                    results.Add(new Dictionary<string, object>
+                    {
+                        { "in", s },
+                        { "out", tr },
+                        { "changed", isChanged },
+                        { "cyr", hasCyr },
+                        { "tokensOk", tokensOk },
+                        { "latin", latin },
+                    });
+                }
+
+                string outPath = System.IO.Path.Combine(dir, "selftest_output.json");
+                System.IO.File.WriteAllText(outPath,
+                    Newtonsoft.Json.JsonConvert.SerializeObject(results, Newtonsoft.Json.Formatting.Indented),
+                    new System.Text.UTF8Encoding(false));
+
+                UnityEngine.Debug.Log("[RussianLocalization] SELFTEST: " + input.Count + " strings, changed=" + changed
+                    + ", cyr=" + cyr + ", tokenMismatch=" + tokenBad + ", withLatin=" + latinLeft
+                    + " -> " + outPath);
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogError("[RussianLocalization] SELFTEST failed: " + ex);
+            }
+        }
+    }
+
     public static class MutationFactory_Patch
     {
         private static bool _done;
         private static bool _inProgress;
+
+        // The category ID is used by the game. Only localize the five stock headings.
+        private static string TranslateCategoryHeading(string heading)
+        {
+            switch (heading)
+            {
+                case "{{W|Morphotypes}}": return "{{W|Морфотипы}}";
+                case "{{G|Physical Mutations}}": return "{{G|Физические мутации}}";
+                case "{{R|Physical Defects}}": return "{{R|Физические дефекты}}";
+                case "{{G|Mental Mutations}}": return "{{G|Ментальные мутации}}";
+                case "{{R|Mental Defects}}": return "{{R|Психические дефекты}}";
+                default: return heading;
+            }
+        }
 
         // Переводит строковый член (поле ИЛИ записываемое свойство) на месте.
         // Безопасно: если члена нет или он не записываемая строка — ничего не делает.
@@ -25594,8 +28176,6 @@ namespace RussianLocalization
             }
         }
 
-        [HarmonyPostfix]
-        [HarmonyPatch("Init")]
         public static void Init_Postfix()
         {
             TranslateMutations();
@@ -25607,50 +28187,47 @@ namespace RussianLocalization
             _inProgress = true;
             try
             {
-                try { XRL.MutationFactory.CheckInit(); } catch { }
+                // 2026-12-11: MutationFactory.CheckInit удалён в 2.0.213 — инициализация
+                // больше не нужна, фабрика готова к этому моменту.
 
-                // Категории мутаций (заголовки в пикере): только описание/заголовок, не id.
-                System.Collections.IEnumerable cats = null;
-                var propCatsByName = typeof(XRL.MutationFactory).GetProperty("CategoriesByName", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                if (propCatsByName != null)
-                {
-                    try { cats = propCatsByName.GetValue(null) as System.Collections.IDictionary; } catch { }
-                }
-                if (cats == null)
-                {
-                    var mGetCats = typeof(XRL.MutationFactory).GetMethod("GetCategories", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                    if (mGetCats != null)
-                    {
-                        try { cats = mGetCats.Invoke(null, null) as System.Collections.IEnumerable; } catch { }
-                    }
-                }
-
-                if (cats != null)
-                {
-                    foreach (var item in cats)
-                    {
-                        object catObj = item;
-                        if (item is System.Collections.DictionaryEntry de) catObj = de.Value;
-                        if (catObj == null) continue;
-
-                        TrMember(catObj, "DisplayName");
-                        TrMember(catObj, "Help");
-                    }
-                }
+                // Translate stock headings without changing category IDs.
+                foreach (var category in XRL.MutationFactory.Categories)
+                    category.DisplayName = TranslateCategoryHeading(category.DisplayName);
 
                 // Записи мутаций: имя (XMLDisplayName) + описания. Name/Class/Type НЕ трогаем (это id).
                 System.Collections.IEnumerable mutations = null;
-                var propMutByName = typeof(XRL.MutationFactory).GetProperty("MutationsByName", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                if (propMutByName != null)
+                // 2.0.213: Mutations — публичное поле Rack<MutationEntry>; старый путь
+                // через GetMutationEntries давал AmbiguousMatchException (две перегрузки).
+                var fMutations = typeof(XRL.MutationFactory).GetField("Mutations", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (fMutations != null)
                 {
-                    try { mutations = propMutByName.GetValue(null) as System.Collections.IDictionary; } catch { }
+                    try { mutations = fMutations.GetValue(null) as System.Collections.IEnumerable; } catch { }
                 }
                 if (mutations == null)
                 {
-                    var mGetMut = typeof(XRL.MutationFactory).GetMethod("GetMutationEntries", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                    if (mGetMut != null)
+                    var fByName = typeof(XRL.MutationFactory).GetField("MutationsByName", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    if (fByName != null)
                     {
-                        try { mutations = mGetMut.Invoke(null, null) as System.Collections.IEnumerable; } catch { }
+                        try { mutations = fByName.GetValue(null) as System.Collections.IEnumerable; } catch { }
+                    }
+                }
+                if (mutations == null)
+                {
+                    var pByName = typeof(XRL.MutationFactory).GetProperty("MutationsByName", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    if (pByName != null)
+                    {
+                        try { mutations = pByName.GetValue(null) as System.Collections.IEnumerable; } catch { }
+                    }
+                }
+                if (mutations == null)
+                {
+                    foreach (var m in typeof(XRL.MutationFactory).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+                    {
+                        if (m.Name == "GetMutationEntries" && m.GetParameters().Length == 0)
+                        {
+                            try { mutations = m.Invoke(null, null) as System.Collections.IEnumerable; } catch { }
+                            break;
+                        }
                     }
                 }
 
@@ -25664,7 +28241,7 @@ namespace RussianLocalization
                         if (e == null) continue;
 
                         TrMember(e, "XMLDisplayName");
-                        TrMember(e, "DisplayName");
+                        // DisplayName is a writable alias for the internal Name; never set it.
                         TrMember(e, "Help");
                         TrMember(e, "Snippet");
                         TrMember(e, "BearerDescription");
@@ -25836,6 +28413,12 @@ namespace RussianLocalization
 
             catch { /* уведомление не должно ломать загрузку игры */ }
 
+            // 2026-12-11: имена способностей в старых сейвах сохранены по-английски
+            // (AddAbility отрабатывает только при создании). Переводим загруженные.
+            try { TranslationEngine.RetranslateLoadedAbilities(); }
+
+            catch { }
+
         }
 
     }
@@ -25843,4 +28426,6 @@ namespace RussianLocalization
 
 
 }
+
+
 
