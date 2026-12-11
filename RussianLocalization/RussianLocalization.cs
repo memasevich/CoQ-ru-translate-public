@@ -18305,6 +18305,47 @@ namespace RussianLocalization
             catch { }
         }
 
+        // 2026-12-11: в загруженном сейве DisplayName способностей — английские строки,
+        // сохранённые до установки мода. Проходим по AbilityByGuid и переводим.
+        public static void RetranslateLoadedAbilities()
+        {
+            try
+            {
+                var player = XRL.The.Player;
+                if (player == null) return;
+                var part = player.GetPart<XRL.World.Parts.ActivatedAbilities>();
+                if (part == null) return;
+
+                var fDict = typeof(XRL.World.Parts.ActivatedAbilities).GetField("AbilityByGuid",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var dict = fDict != null ? fDict.GetValue(part) as System.Collections.IDictionary : null;
+                if (dict == null) return;
+
+                int translated = 0;
+                foreach (var val in dict.Values)
+                {
+                    if (val == null) continue;
+                    var fName = val.GetType().GetField("DisplayName",
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    if (fName == null || fName.FieldType != typeof(string)) continue;
+                    string cur = fName.GetValue(val) as string;
+                    if (string.IsNullOrEmpty(cur) || ContainsCyrillic(cur)) continue;
+                    string tr = Translate(cur);
+                    if (!string.IsNullOrEmpty(tr) && ContainsCyrillic(tr) && tr != cur)
+                    {
+                        fName.SetValue(val, tr);
+                        translated++;
+                    }
+                }
+                if (translated > 0)
+                    LogInfo("[RussianLocalization] Retranslated loaded abilities: " + translated);
+            }
+            catch (Exception ex)
+            {
+                LogError("[RussianLocalization] RetranslateLoadedAbilities error: " + ex.Message);
+            }
+        }
+
         public static void PatchOpeningStory()
         {
             try
@@ -18730,8 +18771,8 @@ namespace RussianLocalization
                     "  {{W|• [F9] — открыть это окно с информацией снова в любой момент}}\n\n" +
                     "{{C|О процедурной генерации и тонкостях перевода:}}\n" +
                     "{{Y|Я перерыл весь движок вдоль и поперёк, но закрыть процедурный текст на все 100% технически невозможно: часть слов и генераторов зашита глубоко в ядро логики игры и марковские цепи, а писать под каждый единичный обрывок отдельный regex-паттерн нерационально. При этом все сюжетные линии, 52 лорные книги разработчиков, трактаты Баратрума, стихи, дневники, свитки и фрески переведены полностью.}}\n\n" +
-                    "{{C|Планы на DLC:}}\n" +
-                    "{{Y|Перевод грядущего DLC гарантированно будет на 100%! Не так быстро, как хотелось бы, но работа обязательно будет доведена до конца.}}\n\n" +
+                    "{{C|Статус DLC Diaspora (1.0.23):}}\n" +
+                    "{{Y|Вся отображаемая статика DLC переведена: происхождения Wilds, новые мутации и их описания, предметы, способности, существа, книги, диалоги и вступления. Отдельно переведены имена способностей в нижней панели и подписи переключателей. Автоматический аудит по файлам DLC не находит ни одной непереведённой строки — остались только технические идентификаторы, которые переводить нельзя.}}\n\n" +
                     "{{C|Как помочь проекту:}}\n" +
                     "{{Y|Если вы увидели непереведённый текст в описании или ошибку — присылайте логи (инструкция в описании мода), либо открывайте Issue и Pull Request на нашем}} {{C|GitHub}}{{Y|. Вместе мы закроем перевод по максимуму!}}\n\n" +
                     "{{Y|А если русификатор вам нравится — не поленитесь поставить лайк и добавить в избранное в}} {{C|Steam Workshop}}{{Y|! Это здорово помогает продвигать мод в топ и развивать наше русскоязычное сообщество.}}\n\n" +
@@ -28294,6 +28335,12 @@ namespace RussianLocalization
             try { TranslationEngine.ShowDuplicateInstallNoticeOnce(); }
 
             catch { /* уведомление не должно ломать загрузку игры */ }
+
+            // 2026-12-11: имена способностей в старых сейвах сохранены по-английски
+            // (AddAbility отрабатывает только при создании). Переводим загруженные.
+            try { TranslationEngine.RetranslateLoadedAbilities(); }
+
+            catch { }
 
         }
 
