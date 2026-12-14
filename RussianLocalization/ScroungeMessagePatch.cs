@@ -9,14 +9,13 @@ namespace RussianLocalization
     // "You scrounge around and find some ..." is assembled from the English
     // frame plus already-translated item names. Rebuild it in Russian and put
     // the items into the accusative case.
-    [HarmonyPatch(typeof(MessageQueue), "AddPlayerMessage", new Type[] { typeof(string), typeof(char), typeof(bool) })]
-    public static class ScroungeMessagePatch
+    internal static class ScroungeText
     {
         private const string MessagePrefix = "You scrounge around and find ";
         private static readonly Regex Split = new Regex(@",\s*|\s+and\s+(?:some\s+)?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex Article = new Regex(@"^(?:some|a|an|the)\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        static void Prefix(ref string Message)
+        internal static void Fix(ref string Message)
         {
             try
             {
@@ -49,5 +48,23 @@ namespace RussianLocalization
             }
             catch { }
         }
+    }
+
+    [HarmonyPatch(typeof(MessageQueue), "AddPlayerMessage", new Type[] { typeof(string), typeof(char), typeof(bool) })]
+    public static class ScroungeMessagePatch
+    {
+        static void Prefix(ref string Message) { ScroungeText.Fix(ref Message); }
+    }
+
+    [HarmonyPatch(typeof(MessageQueue), "AddPlayerMessage", new Type[] { typeof(string), typeof(string), typeof(bool) })]
+    public static class ScroungeMessageStringColorPatch
+    {
+        static void Prefix(ref string Message) { ScroungeText.Fix(ref Message); }
+    }
+
+    [HarmonyPatch(typeof(MessageQueue), "Add", new Type[] { typeof(string) })]
+    public static class ScroungeMessageAddPatch
+    {
+        static void Prefix(ref string Message) { ScroungeText.Fix(ref Message); }
     }
 }
