@@ -4178,7 +4178,9 @@ namespace RussianLocalization
 
 
 
-            return result.ToString();
+            string transliterated = result.ToString();
+            transliterated = transliterated.Replace("(Д)", "(D)").Replace("(Н)", "(D)");
+            return transliterated;
 
         }
 
@@ -18557,7 +18559,7 @@ namespace RussianLocalization
                         rt.anchorMax = new UnityEngine.Vector2(1f, 1f);
                         rt.pivot = new UnityEngine.Vector2(1f, 1f);
                         rt.anchoredPosition = new UnityEngine.Vector2(-20f, -20f);
-                        rt.sizeDelta = new UnityEngine.Vector2(950f, 60f);
+                        rt.sizeDelta = new UnityEngine.Vector2(620f, 70f);
                         rt.localScale = UnityEngine.Vector3.one;
                     }
 
@@ -18589,22 +18591,22 @@ namespace RussianLocalization
                 var rt = bannerGo.GetComponent<UnityEngine.RectTransform>();
                 if (rt != null && rt.sizeDelta.y < 55f)
                 {
-                    rt.sizeDelta = new UnityEngine.Vector2(950f, 60f);
+                    rt.sizeDelta = new UnityEngine.Vector2(620f, 70f);
                 }
 
                 string line1 = IsEnabled
-                    ? "{{y|[F10] - disable localizer (experimental)}}"
-                    : "{{y|[F10] - enable localizer (experimental)}}";
+                    ? "{{y|[F10] — выключить русификатор}}"
+                    : "{{y|[F10] - enable localizer}}";
                 string line2 = null;
                 if (!UpdateService.IsSteamWorkshopInstall())
                 {
                     if (UpdateService.IsUpdateAvailable && UpdateService.AvailableRelease != null)
                     {
-                        line2 = "{{G|[F11 — Доступно обновление " + UpdateService.AvailableRelease.TagName + "! Нажмите для установки]}}";
+                        line2 = "{{G|[F11 — обновление " + UpdateService.AvailableRelease.TagName + "!]}}";
                     }
                     else
                     {
-                        line2 = "{{y|[F11] - check for localization updates}}";
+                        line2 = IsEnabled ? "{{y|[F11] — проверить обновления}}" : "{{y|[F11] - check for updates}}";
                     }
                 }
                 string bannerText = line2 != null ? (line1 + "\n" + line2) : line1;
@@ -18622,14 +18624,14 @@ namespace RussianLocalization
                     if (tmp != null)
                     {
                         string tmpLine1 = IsEnabled
-                            ? "<color=#E5C85C>[F10] - disable localizer (experimental)</color>"
-                            : "<color=#E5C85C>[F10] - enable localizer (experimental)</color>";
+                            ? "<color=#E5C85C>[F10] — выключить русификатор</color>"
+                            : "<color=#E5C85C>[F10] - enable localizer</color>";
                         string tmpLine2 = null;
                         if (!UpdateService.IsSteamWorkshopInstall())
                         {
                             tmpLine2 = UpdateService.IsUpdateAvailable && UpdateService.AvailableRelease != null
-                                ? "<color=#5CE57A>[F11 — Доступно обновление " + UpdateService.AvailableRelease.TagName + "! Нажмите для установки]</color>"
-                                : "<color=#E5C85C>[F11] - check for localization updates</color>";
+                                ? "<color=#5CE57A>[F11 — обновление " + UpdateService.AvailableRelease.TagName + "!]</color>"
+                                : (IsEnabled ? "<color=#E5C85C>[F11] — проверить обновления</color>" : "<color=#E5C85C>[F11] - check for updates</color>");
                         }
                         tmp.text = tmpLine2 != null ? (tmpLine1 + "\n" + tmpLine2) : tmpLine1;
                     }
