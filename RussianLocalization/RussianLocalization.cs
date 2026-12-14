@@ -22071,7 +22071,17 @@ namespace RussianLocalization
 
             string exact;
 
-            if (trimmed.Length == 0 || !staticDictionary.TryGetValue(trimmed, out exact)) return false;
+            if (trimmed.Length == 0) return false;
+
+            if (!staticDictionary.TryGetValue(trimmed, out exact))
+
+            {
+
+                string normalized = trimmed.Replace("\r\n", "\n").Replace((char)13, (char)10);
+
+                if (!staticDictionary.TryGetValue(normalized, out exact)) return false;
+
+            }
 
 
 
