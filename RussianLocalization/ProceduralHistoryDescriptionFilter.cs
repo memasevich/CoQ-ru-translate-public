@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using HarmonyLib;
@@ -7,12 +8,14 @@ namespace RussianLocalization
 {
     // Procedural histories are generated in English by HistoryKit. The look
     // window builds the description through GetLongDescription(TextBuilder).
-    // Drop the leading English-only lines and leave a short Russian note so the
-    // description area never becomes empty.
+    // Drop the English history and replace it with a stable Russian paragraph
+    // generated from the mod's Russian Markov corpus.
     [HarmonyPatch]
     public static class ProceduralHistoryDescriptionFilter
     {
         private const string Fallback = "История этого существа не сохранилась.";
+        private static readonly ConcurrentDictionary<string, string> HistoryCache =
+            new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
 
         static MethodBase TargetMethod()
         {
@@ -67,8 +70,26 @@ namespace RussianLocalization
             }
             if (!prefixHasLatin || prefixLength < 120) return text;
 
+            string history = lines.Length > 0 ? string.Join("\n", lines, 0, firstRussian).Trim() : "";
             string rest = string.Join("\n", lines, firstRussian, lines.Length - firstRussian).Trim();
-            return string.IsNullOrEmpty(rest) ? Fallback : (Fallback + "\n\n" + rest);
+            string russian = HistoryCache.GetOrAdd(history, GenerateRussianHistory);
+            if (string.IsNullOrEmpty(russian)) russian = Fallback;
+            return string.IsNullOrEmpty(rest) ? russian : (russian + "\n\n" + rest);
+        }
+
+        static string GenerateRussianHistory(string english)
+        {
+            try
+            {
+                if (RussianMarkov.IsReady)
+                {
+                    string generated = RussianMarkov.GenerateParagraph();
+                    if (!string.IsNullOrEmpty(generated) && Regex.IsMatch(generated, "[А-Яа-яЁё]"))
+                        return generated.Trim();
+                }
+            }
+            catch { }
+            return Fallback;
         }
     }
 }
