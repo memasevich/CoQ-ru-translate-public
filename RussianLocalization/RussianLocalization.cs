@@ -142,9 +142,225 @@ namespace RussianLocalization
         /// </summary>
         public static bool IsEnabled = true;
 
+        private static readonly ConcurrentDictionary<string, string> reverseTranslations =
+            new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        private static string StripForReverse(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return value;
+            string s = System.Text.RegularExpressions.Regex.Replace(value, @"\{\{[^{}]*\}\}", " ");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"<[^>]+>", " ");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"&[A-Za-z]", " ");
+            while (s.Contains("  ")) s = s.Replace("  ", " ");
+            return s.Trim();
+        }
+
+        private static void BuildReverseTranslations()
+        {
+            if (reverseTranslations.Count > 0) return;
+            foreach (var kv in staticDictionary)
+            {
+                string key = kv.Key, value = kv.Value;
+                if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(value)) continue;
+                if (!ContainsCyrillic(value)) continue;
+                if (!System.Text.RegularExpressions.Regex.IsMatch(key, "[A-Za-z]")) continue;
+                string clean = StripForReverse(value);
+                if (string.IsNullOrEmpty(clean)) continue;
+                string existing;
+                if (!reverseTranslations.TryGetValue(clean, out existing) || key.Length < existing.Length)
+                    reverseTranslations[clean] = key;
+            }
+            foreach (var kv in wordDictionary)
+            {
+                string key = kv.Key, value = kv.Value;
+                if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(value)) continue;
+                if (!ContainsCyrillic(value)) continue;
+                if (!System.Text.RegularExpressions.Regex.IsMatch(key, "[A-Za-z]")) continue;
+                string clean = StripForReverse(value);
+                if (string.IsNullOrEmpty(clean)) continue;
+                string existing;
+                if (!reverseTranslations.TryGetValue(clean, out existing) || key.Length < existing.Length)
+                    reverseTranslations[clean] = key;
+            }
+        }
+
+        private static bool TryGetEnglishOriginal(string translated, out string original)
+        {
+            original = null;
+            if (string.IsNullOrEmpty(translated)) return false;
+            BuildReverseTranslations();
+            if (reverseTranslations.TryGetValue(StripForReverse(translated), out original))
+                return true;
+            switch (StripForReverse(translated))
+            {
+                case "Рекорды": original = "Records"; return true;
+                case "Параметры": original = "Options"; return true;
+                case "Модификации": original = "Mods"; return true;
+                case "Выход": original = "Quit"; return true;
+                case "Продолжить": original = "Continue"; return true;
+                case "Новая игра": original = "New Game"; return true;
+                case "Загрузить игру": original = "Load Game"; return true;
+                case "Настройки": original = "Settings"; return true;
+                case "Навигация": original = "Navigate"; return true;
+                case "Назад": original = "Back"; return true;
+                case "Удалить": original = "Delete"; return true;
+                case "Выбрать": original = "Select"; return true;
+                case "Далее": original = "Next"; return true;
+                case "Закрыть": original = "Close"; return true;
+                case "Активировать код": original = "Activate code"; return true;
+                case "Авторы": original = "Credits"; return true;
+                case "Помощь": original = "Help"; return true;
+                case "Язык (en)": original = "Language (en)"; return true;
+                case "Инструменты Солидинга": original = "Soldinga Tools"; return true;
+            }
+            return false;
+        }
+
+        public static void RestoreVisibleUIText()
+        {
+            if (IsEnabled) return;
+            try
+            {
+                BuildReverseTranslations();
+                var tmps = Resources.FindObjectsOfTypeAll<TMPro.TMP_Text>();
+                for (int i = 0; i < tmps.Length; i++)
+                {
+                    var t = tmps[i];
+                    if (t == null || string.IsNullOrEmpty(t.text)) continue;
+                    string cur = t.text;
+                    if (cur.IndexOf("memasevich", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        t.text = "";
+                        continue;
+                    }
+                    if (cur.IndexOf("[F10]", StringComparison.OrdinalIgnoreCase) >= 0)
+                        continue;
+                    string orig;
+                    if (TryGetEnglishOriginal(cur, out orig) && !string.IsNullOrEmpty(orig))
+                        t.text = orig;
+                }
+                var ugui = Resources.FindObjectsOfTypeAll<UnityEngine.UI.Text>();
+                for (int i = 0; i < ugui.Length; i++)
+                {
+                    var t = ugui[i];
+                    if (t == null || string.IsNullOrEmpty(t.text)) continue;
+                    string cur = t.text;
+                    if (cur.IndexOf("memasevich", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        t.text = "";
+                        continue;
+                    }
+                    string orig;
+                    if (TryGetEnglishOriginal(cur, out orig) && !string.IsNullOrEmpty(orig))
+                        t.text = orig;
+                }
+
+                var skins = Resources.FindObjectsOfTypeAll<XRL.UI.UITextSkin>();
+                for (int i = 0; i < skins.Length; i++)
+                {
+                    var skin = skins[i];
+                    if (skin == null || string.IsNullOrEmpty(skin.text)) continue;
+                    string cur = skin.text;
+                    if (cur.IndexOf("Русификатор", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        skin.SetText("Localizer disabled [F10]");
+                        continue;
+                    }
+                    if (cur.IndexOf("memasevich", StringComparison.OrdinalIgnoreCase) >= 0)
+                        continue;
+                    string orig;
+                    if (TryGetEnglishOriginal(cur, out orig) && !string.IsNullOrEmpty(orig))
+                        skin.SetText(orig);
+                }
+            }
+            catch { }
+        }
+
+        private static void RestoreStringMember(object target, string member, bool translate)
+        {
+            if (target == null) return;
+            var type = target.GetType();
+            var field = type.GetField(member, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (field != null && field.FieldType == typeof(string))
+            {
+                string current = field.GetValue(target) as string;
+                if (string.IsNullOrEmpty(current)) return;
+                string next;
+                if (translate) next = TranslateTextStrict(current);
+                else if (!TryGetEnglishOriginal(current, out next)) return;
+                if (!string.IsNullOrEmpty(next) && next != current) field.SetValue(target, next);
+                return;
+            }
+            var prop = type.GetProperty(member, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (prop != null && prop.PropertyType == typeof(string) && prop.CanRead && prop.CanWrite)
+            {
+                string current = prop.GetValue(target) as string;
+                if (string.IsNullOrEmpty(current)) return;
+                string next;
+                if (translate) next = TranslateTextStrict(current);
+                else if (!TryGetEnglishOriginal(current, out next)) return;
+                if (!string.IsNullOrEmpty(next) && next != current) prop.SetValue(target, next);
+            }
+        }
+
+        public static void RestoreAbilityAndEffectNames(bool translate)
+        {
+            try
+            {
+                var player = XRL.The.Player;
+                if (player == null) return;
+
+                var aaType = AccessTools.TypeByName("XRL.World.Parts.ActivatedAbilities");
+                if (aaType != null)
+                {
+                    var part = player.GetPart(aaType);
+                    if (part != null)
+                    {
+                        var dict = part.GetType().GetField("AbilityByGuid",
+                            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(part)
+                            as System.Collections.IDictionary;
+                        if (dict != null)
+                        {
+                            foreach (System.Collections.DictionaryEntry de in dict)
+                                RestoreStringMember(de.Value, "DisplayName", translate);
+                        }
+                    }
+                }
+
+                var effects = player.Effects;
+                if (effects != null)
+                {
+                    foreach (var effect in effects)
+                        RestoreStringMember(effect, "DisplayName", translate);
+                }
+            }
+            catch { }
+        }
+
         public static void ToggleLocalization()
         {
             IsEnabled = !IsEnabled;
+            try
+            {
+                PlayerPrefs.SetInt("RuMod_TranslationEnabled", IsEnabled ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+            catch { }
+            try
+            {
+                if (IsEnabled)
+                {
+                    TranslationJournal.RetranslateAll();
+                    RestoreAbilityAndEffectNames(true);
+                }
+                else
+                {
+                    RestoreAbilityAndEffectNames(false);
+                    TranslationJournal.RestoreAll();
+                    RestoreVisibleUIText();
+                }
+            }
+            catch { }
             string status = IsEnabled ? "Русификатор ВКЛЮЧЁН [F10]" : "Русификатор ОТКЛЮЧЁН [F10]";
             UnityEngine.Debug.Log("[RussianLocalization] " + status);
             try
@@ -1655,6 +1871,16 @@ namespace RussianLocalization
                         return;
 
                     }
+
+                    // F10 is persistent: if the user disabled translation,
+                    // load dictionaries but skip every in-place object mutation
+                    // and every display translation after a restart.
+                    try
+                    {
+                        if (PlayerPrefs.GetInt("RuMod_TranslationEnabled", 1) == 0)
+                            IsEnabled = false;
+                    }
+                    catch { }
 
 
 
@@ -6169,6 +6395,7 @@ namespace RussianLocalization
         // relation/paragraph handler sees the string.
         private static string NormalizeWrappedFaction(string text)
         {
+            if (!TranslationEngine.IsEnabled) return text;
             if (string.IsNullOrEmpty(text) || !text.StartsWith("{{", StringComparison.Ordinal)) return text;
             int bar = text.IndexOf('|');
             if (bar < 2) return text;
@@ -6186,6 +6413,7 @@ namespace RussianLocalization
 
         public static string Translate(string text)
         {
+            if (!TranslationEngine.IsEnabled) return text;
             text = NormalizeWrappedFaction(text);
             string canyon = Patches.CanyonTravelText.Repair(text);
             if (!string.Equals(canyon, text, StringComparison.Ordinal)) return canyon;
@@ -10127,6 +10355,7 @@ namespace RussianLocalization
         public static string TranslateInternal(string text)
 
         {
+            if (!TranslationEngine.IsEnabled) return text;
 
             if (string.IsNullOrEmpty(text)) return text;
 
@@ -10550,6 +10779,7 @@ namespace RussianLocalization
         public static string TranslateInternalClean(string text)
 
         {
+            if (!TranslationEngine.IsEnabled) return text;
 
             if (string.IsNullOrEmpty(text)) return text;
 
@@ -12972,6 +13202,7 @@ namespace RussianLocalization
 
         public static string TranslateText(string text, bool forceWordReplacement = false)
         {
+            if (!TranslationEngine.IsEnabled) return text;
             text = NormalizeWrappedFaction(text);
             if (string.IsNullOrEmpty(text)) return text;
             string canyon = Patches.CanyonTravelText.Repair(text);
@@ -13003,6 +13234,7 @@ namespace RussianLocalization
 
         private static string TranslateTextCore(string text, bool forceWordReplacement = false)
         {
+            if (!TranslationEngine.IsEnabled) return text;
             if (string.IsNullOrEmpty(text)) return text;
             EnsureInitialized();
             if (string.IsNullOrWhiteSpace(text)) return text;
@@ -17869,7 +18101,7 @@ namespace RussianLocalization
 
             {
 
-                if (!TranslationEngine.Initialized) return;
+                if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
 
                 if (__result == null) return;
 
@@ -18351,7 +18583,9 @@ namespace RussianLocalization
                     rt.sizeDelta = new UnityEngine.Vector2(950f, 60f);
                 }
 
-                string line1 = "{{y|[F10] — отключение русификатора (эксп., глубоко в игре не тестировалось)}}";
+                string line1 = IsEnabled
+                    ? "{{y|[F10] - disable localizer (experimental)}}"
+                    : "{{y|[F10] - enable localizer (experimental)}}";
                 string line2 = null;
                 if (!UpdateService.IsSteamWorkshopInstall())
                 {
@@ -18361,7 +18595,7 @@ namespace RussianLocalization
                     }
                     else
                     {
-                        line2 = "{{y|[F11] — проверить обновления перевода}}";
+                        line2 = "{{y|[F11] - check for localization updates}}";
                     }
                 }
                 string bannerText = line2 != null ? (line1 + "\n" + line2) : line1;
@@ -18378,13 +18612,15 @@ namespace RussianLocalization
                     var tmp = bannerGo.GetComponent<TMPro.TextMeshProUGUI>();
                     if (tmp != null)
                     {
-                        string tmpLine1 = "<color=#E5C85C>[F10] — отключение русификатора (эксп., глубоко в игре не тестировалось)</color>";
+                        string tmpLine1 = IsEnabled
+                            ? "<color=#E5C85C>[F10] - disable localizer (experimental)</color>"
+                            : "<color=#E5C85C>[F10] - enable localizer (experimental)</color>";
                         string tmpLine2 = null;
                         if (!UpdateService.IsSteamWorkshopInstall())
                         {
                             tmpLine2 = UpdateService.IsUpdateAvailable && UpdateService.AvailableRelease != null
                                 ? "<color=#5CE57A>[F11 — Доступно обновление " + UpdateService.AvailableRelease.TagName + "! Нажмите для установки]</color>"
-                                : "<color=#E5C85C>[F11] — проверить обновления перевода</color>";
+                                : "<color=#E5C85C>[F11] - check for localization updates</color>";
                         }
                         tmp.text = tmpLine2 != null ? (tmpLine1 + "\n" + tmpLine2) : tmpLine1;
                     }
@@ -18488,7 +18724,8 @@ namespace RussianLocalization
             var tmp = go.GetComponent<TMPro.TextMeshProUGUI>();
             if (tmp != null)
             {
-                if (tmp.text != VersionBannerCredit) tmp.text = VersionBannerCredit;
+                string credit = IsEnabled ? VersionBannerCredit : "";
+                if (tmp.text != credit) tmp.text = credit;
                 return;
             }
             SetVersionCreditText(go);
@@ -18512,7 +18749,7 @@ namespace RussianLocalization
                             colorField.SetValue(skin, new UnityEngine.Color(0.82f, 0.93f, 1f, 1f));
                     }
                     catch { }
-                    skin.SetText("{{W|" + VersionBannerCredit + "}}");
+                    skin.SetText(IsEnabled ? "{{W|" + VersionBannerCredit + "}}" : "");
                     try
                     {
                         var tmpProp = skin.GetType().GetProperty("tmp",
@@ -18524,9 +18761,9 @@ namespace RussianLocalization
                     return;
                 }
                 var tmp = go.GetComponent<TMPro.TextMeshProUGUI>();
-                if (tmp != null) { tmp.text = "<color=#FFFFFF>" + VersionBannerCredit + "</color>"; return; }
+                if (tmp != null) { tmp.text = IsEnabled ? "<color=#FFFFFF>" + VersionBannerCredit + "</color>" : ""; return; }
                 var ugui = go.GetComponent<UnityEngine.UI.Text>();
-                if (ugui != null) ugui.text = VersionBannerCredit;
+                if (ugui != null) ugui.text = IsEnabled ? VersionBannerCredit : "";
             }
             catch { }
         }
@@ -18606,6 +18843,12 @@ namespace RussianLocalization
 
         public static void MainMenu_Update_Postfix(object __instance = null)
         {
+            try
+            {
+                if (UnityEngine.Input.GetKeyDown(UnityEngine.KeyCode.F10))
+                    ToggleLocalization();
+            }
+            catch { }
             try { EnsureTopRightBanner(__instance); } catch { }
             try { EnsureVersionCreditLabel(__instance); } catch { }
             try { UpdateService.OnMainMenuUpdate(__instance); } catch { }
@@ -22022,6 +22265,8 @@ namespace RussianLocalization
 
             private static readonly System.Collections.Generic.Dictionary<int, string> _uiLastText = new System.Collections.Generic.Dictionary<int, string>();
 
+            private static readonly System.Collections.Generic.Dictionary<int, string> _originalText = new System.Collections.Generic.Dictionary<int, string>();
+
             private static RuntimeTranslator _instance;
 
             private static System.Type _cachedTextElementType;
@@ -22059,6 +22304,7 @@ namespace RussianLocalization
             public static void TriggerRescan()
             {
                 _uiLastText.Clear();
+                _tmpLastText.Clear();
                 if (_instance != null)
                 {
                     _instance._fullScanDone = false;
@@ -22265,6 +22511,16 @@ namespace RussianLocalization
 
                     if (_tmpLastText.TryGetValue(id, out string lastText) && lastText == cur) continue;
 
+                    if (!TranslationEngine.IsEnabled)
+                    {
+                        if (_originalText.TryGetValue(id, out string originalTmp) && ContainsCyrillic(cur))
+                        {
+                            try { t.text = originalTmp; } catch { }
+                            _tmpLastText[id] = originalTmp;
+                        }
+                        continue;
+                    }
+
                     if (_tmpLastText.Count > 16384) _tmpLastText.Clear();
 
                     _tmpLastText[id] = cur;
@@ -22288,6 +22544,7 @@ namespace RussianLocalization
                         try 
 
                         {
+                            _originalText[id] = cur;
 
                             t.text = translated;
 
@@ -23468,6 +23725,7 @@ namespace RussianLocalization
 
             public static string TranslateTextStrict(string text)
             {
+            if (!TranslationEngine.IsEnabled) return text;
             text = NormalizeWrappedFaction(text);
             string canyon = Patches.CanyonTravelText.Repair(text);
             if (!string.Equals(canyon, text, StringComparison.Ordinal)) return canyon;
@@ -23495,6 +23753,7 @@ namespace RussianLocalization
             private static string TranslateTextStrictCore(string text)
 
             {
+            if (!TranslationEngine.IsEnabled) return text;
 
             if (string.IsNullOrEmpty(text)) return text;
             EnsureInitialized();
@@ -25772,7 +26031,7 @@ namespace RussianLocalization
 
 
 
-            if (!TranslationEngine.Initialized) return;
+            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
 
 
 
@@ -27120,7 +27379,7 @@ namespace RussianLocalization
 
         {
 
-            if (!TranslationEngine.Initialized) return;
+            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
 
             try
 
@@ -27357,7 +27616,7 @@ namespace RussianLocalization
 
         {
 
-            if (!TranslationEngine.Initialized) return;
+            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
 
             try
 
@@ -27462,11 +27721,22 @@ namespace RussianLocalization
 
             var f = t.GetField(member);
 
-            if (f != null && f.FieldType == typeof(string)) { f.SetValue(obj, value); return; }
+            if (f != null && f.FieldType == typeof(string))
+            {
+                string old = f.GetValue(obj) as string;
+                if (!string.IsNullOrEmpty(old)) TranslationJournal.Remember(obj, member, old);
+                f.SetValue(obj, value);
+                return;
+            }
 
             var p = t.GetProperty(member);
 
-            if (p != null && p.PropertyType == typeof(string) && p.CanWrite) p.SetValue(obj, value);
+            if (p != null && p.PropertyType == typeof(string) && p.CanWrite)
+            {
+                string old = p.GetValue(obj) as string;
+                if (!string.IsNullOrEmpty(old)) TranslationJournal.Remember(obj, member, old);
+                p.SetValue(obj, value);
+            }
 
         }
 
@@ -27476,7 +27746,7 @@ namespace RussianLocalization
 
         {
 
-            if (!TranslationEngine.Initialized) return;
+            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
 
             var subtypes = resultObj as System.Collections.IEnumerable;
 
@@ -27545,6 +27815,74 @@ namespace RussianLocalization
 
 
 
+    public static class TranslationJournal
+    {
+        private sealed class Entry
+        {
+            public object Target;
+            public string Member;
+            public string Original;
+            public System.Collections.IDictionary Dict;
+            public object Key;
+        }
+
+        private static readonly List<Entry> Entries = new List<Entry>();
+        private static readonly object Sync = new object();
+
+        public static void Remember(object target, string member, string original)
+        {
+            if (target == null || string.IsNullOrEmpty(member) || string.IsNullOrEmpty(original)) return;
+            lock (Sync)
+            {
+                foreach (var e in Entries)
+                    if (ReferenceEquals(e.Target, target) && e.Member == member && e.Dict == null)
+                    {
+                        e.Original = original;
+                        return;
+                    }
+                Entries.Add(new Entry { Target = target, Member = member, Original = original });
+            }
+        }
+
+        public static void RestoreAll()
+        {
+            lock (Sync)
+            {
+                foreach (var e in Entries)
+                {
+                    try { SetMember(e.Target, e.Member, e.Original); } catch { }
+                }
+            }
+        }
+
+        public static void RetranslateAll()
+        {
+            lock (Sync)
+            {
+                foreach (var e in Entries)
+                {
+                    try
+                    {
+                        string translated = TranslationEngine.TranslateTextStrict(e.Original);
+                        if (!string.IsNullOrEmpty(translated)) SetMember(e.Target, e.Member, translated);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        private static void SetMember(object target, string member, string value)
+        {
+            if (target == null || string.IsNullOrEmpty(member)) return;
+            var type = target.GetType();
+            var field = type.GetField(member);
+            if (field != null && field.FieldType == typeof(string)) { field.SetValue(target, value); return; }
+            var prop = type.GetProperty(member);
+            if (prop != null && prop.PropertyType == typeof(string) && prop.CanRead && prop.CanWrite)
+                prop.SetValue(target, value);
+        }
+    }
+
     public static class MutationFactory_Patch
     {
         private static bool _done;
@@ -27575,7 +27913,10 @@ namespace RussianLocalization
             {
                 var v = f.GetValue(obj) as string;
                 if (!string.IsNullOrEmpty(v))
+                {
+                    TranslationJournal.Remember(obj, member, v);
                     f.SetValue(obj, TranslationEngine.TranslateTextStrict(v));
+                }
                 return;
             }
             var p = t.GetProperty(member);
@@ -27583,7 +27924,10 @@ namespace RussianLocalization
             {
                 var v = p.GetValue(obj) as string;
                 if (!string.IsNullOrEmpty(v))
+                {
+                    TranslationJournal.Remember(obj, member, v);
                     p.SetValue(obj, TranslationEngine.TranslateTextStrict(v));
+                }
             }
         }
         public static void Init_Postfix()
@@ -27646,6 +27990,10 @@ namespace RussianLocalization
                         if (item is System.Collections.DictionaryEntry de) e = de.Value;
                         if (e == null) continue;
 
+                        var xmlField = e.GetType().GetField("XMLDisplayName");
+                        string originalXmlName = xmlField != null && xmlField.FieldType == typeof(string) ? xmlField.GetValue(e) as string : null;
+                        if (!string.IsNullOrEmpty(originalXmlName))
+                            TranslationJournal.Remember(e, "XMLDisplayName", originalXmlName);
                         DiasporaDisplayCompat.TranslateMutationDisplay(e, TranslationEngine.TranslateTextStrict);
                         TrMember(e, "XMLDisplayName");
                         // DisplayName is a writable alias for the internal Name; never set it.
