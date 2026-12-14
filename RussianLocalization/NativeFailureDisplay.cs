@@ -14,11 +14,11 @@ namespace RussianLocalization {
  // Three literal failure displays, not templates/generation or a global emitter patch.
  internal static class NativeFailureDisplay {
   internal sealed class Row {public string Context,English,Russian;}
-  internal sealed class Site {public string Type,Method,Hash,Hash22,Context,English,Wrapper;}
+  internal sealed class Site {public string Type,Method,Hash,Hash22,Hash23,Context,English,Wrapper;}
   static readonly Site[] Sites={
-   new Site {Type="XRL.World.Parts.Genotype.MutatedDog",Method="Growl",Hash="DA60F3D8D53282987D8A121FE2F7E8022FCD225A96BD9B9C917C924024920E3E",Hash22="C50D3FB73B9E9EB29ABC54AE6E4E478A4FB185C8E8207DD0D004ACAE019DAF1E",Context="Growl Fail MaxCanines",English="You are already at your maximum number of canine followers.",Wrapper="EmitDog"},
-   new Site {Type="XRL.World.Parts.Genotype.MutatedEquine",Method="AttemptKick",Hash="01C4F210884F11EF3868798348F5645C390C57FDD6DBA25220880E85985EDC3C",Hash22="F016AEBA5B9A09F2AB14D1F0ACA6C12953B1B30E6FA43D9038FB54159D849C2A",Context="MutatedEquine Kick NoHindWeapon",English="You do not have anything to kick with.",Wrapper="EmitKick"},
-   new Site {Type="XRL.World.Parts.Skill.Spear_Impale",Method="TryImpaleInternal",Hash="2A231E7910EAD8945B621465F9AF7BFBBB4483C6CA0FD7EF764EF812E45FF227",Hash22="DCE75A24A51E6D206DB5F13165352267D41F0822253D562DB0259F8F72A69010",Context="Spear Impale No Target",English="There's nothing there to impale.",Wrapper="EmitImpale"}
+   new Site {Type="XRL.World.Parts.Genotype.MutatedDog",Method="Growl",Hash="DA60F3D8D53282987D8A121FE2F7E8022FCD225A96BD9B9C917C924024920E3E",Hash22="C50D3FB73B9E9EB29ABC54AE6E4E478A4FB185C8E8207DD0D004ACAE019DAF1E",Hash23="C50D3FB73B9E9EB29ABC54AE6E4E478A4FB185C8E8207DD0D004ACAE019DAF1E",Context="Growl Fail MaxCanines",English="You are already at your maximum number of canine followers.",Wrapper="EmitDog"},
+   new Site {Type="XRL.World.Parts.Genotype.MutatedEquine",Method="AttemptKick",Hash="01C4F210884F11EF3868798348F5645C390C57FDD6DBA25220880E85985EDC3C",Hash22="F016AEBA5B9A09F2AB14D1F0ACA6C12953B1B30E6FA43D9038FB54159D849C2A",Hash23="C209D110E2D12B390D12C8F5212A9A58801D1CA2F9D9C1F60F4F661B0377D530",Context="MutatedEquine Kick NoHindWeapon",English="You do not have anything to kick with.",Wrapper="EmitKick"},
+   new Site {Type="XRL.World.Parts.Skill.Spear_Impale",Method="TryImpaleInternal",Hash="2A231E7910EAD8945B621465F9AF7BFBBB4483C6CA0FD7EF764EF812E45FF227",Hash22="DCE75A24A51E6D206DB5F13165352267D41F0822253D562DB0259F8F72A69010",Hash23="60AB84B64696D982445CF2B970CD4D23338D710C7913B2C57A6C318DAC01651D",Context="Spear Impale No Target",English="There's nothing there to impale.",Wrapper="EmitImpale"}
   };
   const BindingFlags Public=BindingFlags.Public|BindingFlags.Instance;
   static readonly object Sync=new object();static bool loaded;static Dictionary<string,Row> rows;
@@ -58,15 +58,15 @@ namespace RussianLocalization {
   static bool EmitKick(object builder){return Emit("MutatedEquine Kick NoHindWeapon",builder);}
   static bool EmitImpale(object builder){return Emit("Spear Impale No Target",builder);}
   internal static MethodInfo Target(Site site){
-   var a=typeof(ModManager).Assembly;var v=a.GetName().Version;if(site==null||(v!=new System.Version(2,0,213,21)&&v!=new System.Version(2,0,213,22)))return null;
+   var a=typeof(ModManager).Assembly;var v=a.GetName().Version;if(site==null||(v!=new System.Version(2,0,213,21)&&v!=new System.Version(2,0,213,22)&&v!=new System.Version(2,0,213,23)))return null;
    var type=a.GetType(site.Type);if(type==null)return null;
    var methods=type.GetMethods(BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance|BindingFlags.DeclaredOnly).Where(m=>m.Name==site.Method).ToArray();
    return methods.Length==1?methods[0]:null;
   }
   internal static bool Known(MethodBase method){
-   var v=typeof(ModManager).Assembly.GetName().Version;if(method==null||(v!=new System.Version(2,0,213,21)&&v!=new System.Version(2,0,213,22)))return false;
+   var v=typeof(ModManager).Assembly.GetName().Version;if(method==null||(v!=new System.Version(2,0,213,21)&&v!=new System.Version(2,0,213,22)&&v!=new System.Version(2,0,213,23)))return false;
    var site=Sites.FirstOrDefault(s=>Equals(method,Target(s)));byte[] il=method.GetMethodBody()?.GetILAsByteArray();if(site==null||il==null)return false;
-   using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(il)).Replace("-","")== (v==new System.Version(2,0,213,22)?site.Hash22:site.Hash);
+   using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(il)).Replace("-","")== (v==new System.Version(2,0,213,22)?site.Hash22:v==new System.Version(2,0,213,23)?site.Hash23:site.Hash);
   }
   static string Operand(object operand,Dictionary<Label,int> labels){if(operand==null)return "null";if(operand is Label l)return labels.TryGetValue(l,out var i)?"branch:"+i:"unknown-label";if(operand is Label[] a)return String.Join(",",a.Select(x=>Operand(x,labels)).ToArray());if(operand is MemberInfo m)return m.Module.ModuleVersionId+":"+m.MetadataToken;if(operand is LocalBuilder b)return "local:"+b.LocalIndex+":"+b.LocalType.FullName;return operand.GetType().FullName+":"+Convert.ToString(operand,CultureInfo.InvariantCulture);}
   internal static bool SameIL(List<CodeInstruction> left,List<CodeInstruction> right){

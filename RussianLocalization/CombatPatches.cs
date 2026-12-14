@@ -97,17 +97,15 @@ namespace RussianLocalization
                     }
                 }
 
-                // Старый формат консольных сообщений использует ampersand-цвета
-                // (&g, &Y, &C и т. п.). Этот перехват умеет восстановить только
-                // один {{color|...}}-тег и при перестроении строки терял границы
-                // цветов вокруг прилагательных/оружия. Оставляем такие сообщения
-                // основному ScreenBuffer-переводчику, который сохраняет исходную
-                // последовательность цветовых маркеров и roll-блоков.
-                if (!string.IsNullOrEmpty(Message) && Regex.IsMatch(Message, @"&[A-Za-z]"))
-                    return;
-
                 string stripped = ConsoleLib.Console.ColorUtility.StripFormatting(Message);
                 if (stripped == null) return;
+
+                // Старый формат консольных сообщений использует ampersand-цвета
+                // (&g, &Y, &C и т. п.). Если боевой контекст известен, пересобираем
+                // сообщение по-русски; иначе оставляем его ScreenBuffer-переводчику,
+                // который сохраняет исходные цветовые маркеры и roll-блоки.
+                if (Regex.IsMatch(Message, @"&[A-Za-z]") && (CombatContext.Attacker == null || CombatContext.Defender == null))
+                    return;
 
                 Match colorMatch = ColorRegex.Match(Message);
                 string colorTag = colorMatch.Success ? "{{" + colorMatch.Groups[1].Value + "|" : "";
@@ -131,10 +129,11 @@ namespace RussianLocalization
                         string attackerName = attackerIsPlayer ? "Вы" : TranslationEngine.Translate(CombatContext.Attacker.DisplayNameOnly);
                         attackerName = MorphologyService.Decline(attackerName, MorphCase.Nom);
 
-                        string defenderName = CombatContext.Defender.IsPlayer() ? "вас" : TranslationEngine.Translate(CombatContext.Defender.DisplayNameOnly);
                         // «попадать по» и «промахиваться по» требуют дательного,
-                        // а не винительного: по щелкуну-охотнику.
-                        defenderName = MorphologyService.Decline(defenderName, MorphCase.Dat);
+                        // а не винительного: по щелкуну-охотнику. Для игрока — «вам».
+                        string defenderName = CombatContext.Defender.IsPlayer()
+                            ? "вам"
+                            : MorphologyService.Decline(TranslationEngine.Translate(CombatContext.Defender.DisplayNameOnly), MorphCase.Dat);
 
                         string weaponName = CombatContext.Weapon != null ? MorphologyService.Decline(PrepareWeaponName(CombatContext.Weapon.DisplayNameOnly), MorphCase.Ins) : "голыми руками";
 
@@ -142,7 +141,7 @@ namespace RussianLocalization
 
                         System.Text.StringBuilder sb = new System.Text.StringBuilder();
                         sb.Append(colorTag).Append(attackerName).Append(" ").Append(action).Append(" ");
-                        sb.Append(CombatContext.Defender.IsPlayer() ? "вас" : defenderName);
+                        sb.Append(defenderName);
                         if (!string.IsNullOrEmpty(penetrations)) sb.Append(" (").Append(penetrations).Append(")");
                         if (!string.IsNullOrEmpty(damage)) sb.Append(" на ").Append(damage).Append(DamageUnit(damage));
                         sb.Append(" ").Append(weaponName).Append("!").Append(colorEnd).Append(" ").Append(roll);

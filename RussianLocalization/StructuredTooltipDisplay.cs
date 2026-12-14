@@ -9,6 +9,7 @@ using HarmonyLib;
 using Newtonsoft.Json;
 using XRL;
 using XRL.UI;
+using RussianLocalization.Patches;
 namespace RussianLocalization {
  // Immutable display strings at two exact modern UI owners only. Never change stats/postfix/events.
  internal static class StructuredTooltipDisplay {
@@ -40,14 +41,32 @@ namespace RussianLocalization {
   }
   internal static MethodInfo Setter(){return typeof(UITextSkin).GetMethod("SetText",new[]{typeof(string)});}
   internal static MethodInfo Target(string owner){return typeof(ModManager).Assembly.GetType(owner=="ability"?"Qud.UI.AbilityManagerScreen":"Qud.UI.CharacterStatusScreen")?.GetMethod(owner=="ability"?"HandleHighlightLeft":"HandleHighlightAttribute",BindingFlags.Public|BindingFlags.Instance);}
-  internal static bool Known(MethodBase owner){if(typeof(ModManager).Assembly.GetName().Version!=new System.Version(2,0,213,22)||Setter()?.ReturnType!=typeof(bool)||!FlatMutationLevelDisplay.MatchIL(Setter(),"18C40B840122F01F2C3C175770F8BC5AC4C65342AEEEE5ECB40DD01C4FEE8FBD"))return false;return Equals(owner,Target("ability"))?FlatMutationLevelDisplay.MatchIL(owner as MethodInfo,"01174D3CDD5FA8A28B0F7ED60FD1F16CA6503F5D1DF61730529DF10AF74BE84F"):Equals(owner,Target("attribute"))&&FlatMutationLevelDisplay.MatchIL(owner as MethodInfo,"32117259B4AC1B87AFFCE01BE4E89A55CE38B280920458A7B401E48657358776");}
+  static bool SameOperand(object a,object b){
+   if(ReferenceEquals(a,b))return true;
+   if(a==null||b==null)return false;
+   if(a is LocalBuilder la&&b is LocalBuilder lb)return la.LocalIndex==lb.LocalIndex&&la.LocalType==lb.LocalType;
+   return Equals(a,b);
+  }
+  static bool SameILAllowFlight(IEnumerable<CodeInstruction> code,IEnumerable<CodeInstruction> original){
+   var cur=code as IList<CodeInstruction>??code?.ToList();var orig=original as IList<CodeInstruction>??original?.ToList();
+   if(cur==null||orig==null||cur.Count!=orig.Count)return false;
+   var field=AccessTools.Field(typeof(XRL.World.Parts.ActivatedAbilityEntry),"DisplayName");
+   var getLabel=AccessTools.DeclaredMethod(typeof(FlightAbilityLabels),"GetLabel");
+   if(field==null||getLabel==null)return false;
+   for(int i=0;i<cur.Count;i++){
+    if(Equals(cur[i].opcode,orig[i].opcode)&&SameOperand(cur[i].operand,orig[i].operand))continue;
+    if(orig[i].opcode==OpCodes.Ldfld&&Equals(orig[i].operand,field)&&cur[i].opcode==OpCodes.Call&&Equals(cur[i].operand,getLabel))continue;
+    return false;
+   }return true;
+  }
+  internal static bool Known(MethodBase owner){var version=typeof(ModManager).Assembly.GetName().Version;bool is23=version==new System.Version(2,0,213,23);if((version!=new System.Version(2,0,213,22)&&!is23)||Setter()?.ReturnType!=typeof(bool)||!FlatMutationLevelDisplay.MatchIL(Setter(),is23?"EC0B349EF805BBCCB97F073541FA1975BC808C618E4593FCB6F497DF35D5FA26":"18C40B840122F01F2C3C175770F8BC5AC4C65342AEEEE5ECB40DD01C4FEE8FBD"))return false;return Equals(owner,Target("ability"))?FlatMutationLevelDisplay.MatchIL(owner as MethodInfo,"01174D3CDD5FA8A28B0F7ED60FD1F16CA6503F5D1DF61730529DF10AF74BE84F"):Equals(owner,Target("attribute"))&&FlatMutationLevelDisplay.MatchIL(owner as MethodInfo,"32117259B4AC1B87AFFCE01BE4E89A55CE38B280920458A7B401E48657358776");}
   internal static bool Dispatch(object skin,string raw,Func<string,string> display,Func<object,string,bool> original){string text=raw;try{text=display(raw);}catch{text=raw;}return original(skin,text);}
   static bool Active(){return !ProceduralHistoryScope.Active&&TranslationEngine.Initialized&&TranslationEngine.IsEnabled;}
   static bool Native(object skin,string text){return ((UITextSkin)skin).SetText(text);}
   static bool AbilitySet(UITextSkin skin,string raw){return Dispatch(skin,raw,delegate(string s){bool active=Active();return Ability(active,active?Payload():null,s);},Native);}
   static bool AttributeSet(UITextSkin skin,string raw){return Dispatch(skin,raw,delegate(string s){bool active=Active();return Attribute(active,active?Payload():null,s);},Native);}
   internal static IEnumerable<MethodBase> Targets(){foreach(string s in new[]{"ability","attribute"}){var m=Target(s);if(Known(m))yield return m;}}
-  internal static List<CodeInstruction> Rewrite(IEnumerable<CodeInstruction> input,MethodBase owner){var code=input.ToList();if(!Known(owner))return code;try{if(!NativeFailureDisplay.SameIL(code,PatchProcessor.GetOriginalInstructions(owner,(ILGenerator)null)))return code;}catch{return code;}
+  internal static List<CodeInstruction> Rewrite(IEnumerable<CodeInstruction> input,MethodBase owner){var code=input.ToList();if(!Known(owner))return code;try{var original=PatchProcessor.GetOriginalInstructions(owner,(ILGenerator)null);if(!NativeFailureDisplay.SameIL(code,original)&&!SameILAllowFlight(code,original))return code;}catch{return code;}
    var hits=new List<int>();for(int i=0;i<code.Count;i++)if(code[i].opcode==OpCodes.Callvirt&&Equals(code[i].operand,Setter()))hits.Add(i);int expected=Equals(owner,Target("ability"))?4:6;if(hits.Count!=expected)return code;var wrapper=typeof(StructuredTooltipDisplay).GetMethod(Equals(owner,Target("ability"))?"AbilitySet":"AttributeSet",BindingFlags.NonPublic|BindingFlags.Static);foreach(int i in hits){var item=new CodeInstruction(code[i]);item.opcode=OpCodes.Call;item.operand=wrapper;code[i]=item;}return code;
   }
  }

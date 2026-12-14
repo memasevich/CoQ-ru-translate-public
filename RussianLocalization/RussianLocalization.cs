@@ -14877,6 +14877,15 @@ namespace RussianLocalization
 
 
 
+        private static bool ContainsEnglishText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            string clean = System.Text.RegularExpressions.Regex.Replace(text, @"&[A-Za-z]|\^[A-Za-z]", " ");
+            bool hasCyrillic, hasEnglish;
+            ScanAlpha(clean, out hasCyrillic, out hasEnglish);
+            return hasEnglish;
+        }
+
         private static bool ContainsEnglish(string text)
 
         {
@@ -20646,7 +20655,7 @@ namespace RussianLocalization
 
 
 
-                        if (ContainsCyrillic(s))
+                        if (ContainsCyrillic(s) && !ContainsEnglishText(s))
 
                         {
 
@@ -20714,7 +20723,7 @@ namespace RussianLocalization
 
 
 
-                            if (ContainsCyrillic(s))
+                            if (ContainsCyrillic(s) && !ContainsEnglishText(s))
 
                             {
 
@@ -20778,7 +20787,7 @@ namespace RussianLocalization
 
 
 
-                        if (ContainsCyrillic(s))
+                        if (ContainsCyrillic(s) && !ContainsEnglishText(s))
 
                         {
 

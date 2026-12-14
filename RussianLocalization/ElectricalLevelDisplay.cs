@@ -58,7 +58,7 @@ namespace RussianLocalization {
    }return raw;
   }
   internal static MethodInfo Target(){return typeof(ModManager).Assembly.GetType("XRL.World.Parts.Mutation.ElectricalGeneration")?.GetMethod("GetLevelText",BindingFlags.Public|BindingFlags.Instance|BindingFlags.DeclaredOnly,null,new[]{typeof(int)},null);}
-  internal static bool Known(){var m=Target();if(typeof(ModManager).Assembly.GetName().Version!=new System.Version(2,0,213,22)||m==null||m.ReturnType!=typeof(string))return false;byte[] il=m.GetMethodBody()?.GetILAsByteArray();if(il==null)return false;using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(il)).Replace("-","")=="EF53E26D624C889C35FFAF57BEE696F15C098E87BE3030051FDAA1C609949A74";}
+  internal static bool Known(){var m=Target();var v=typeof(ModManager).Assembly.GetName().Version;if((v!=new System.Version(2,0,213,22)&&v!=new System.Version(2,0,213,23))||m==null||m.ReturnType!=typeof(string))return false;bool is23=v==new System.Version(2,0,213,23);byte[] il=m.GetMethodBody()?.GetILAsByteArray();if(il==null)return false;using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(il)).Replace("-","")==(is23?"C59D7A0E305F6743664990F72C16C4AF13035A76192576FBB132CBABF14AF4F8":"EF53E26D624C889C35FFAF57BEE696F15C098E87BE3030051FDAA1C609949A74");}
   internal static string Runtime(object instance,string raw){if(ProceduralHistoryScope.Active||!TranslationEngine.Initialized||!TranslationEngine.IsEnabled||!DiasporaOptionalText.IsActive)return raw;try{return Project(true,Payload(),instance?.GetType().FullName,raw);}catch{return raw;}}
  }
  [HarmonyPatch] internal static class ElectricalLevelFinalDisplayPatch {

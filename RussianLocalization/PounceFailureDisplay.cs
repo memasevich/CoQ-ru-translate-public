@@ -82,7 +82,8 @@ namespace RussianLocalization {
     var version=typeof(ModManager).Assembly.GetName().Version;
     return (version==new System.Version(2,0,213,20)&&hash=="F071A9813DCD00BE49135A86337AE13881045B7033352174E1ED4A8E4261B33A") ||
            (version==new System.Version(2,0,213,21)&&hash=="36A4D8869766C993732990D1FD96602CFE111FF7D1DC98F47540F584F40B127B") ||
-           (version==new System.Version(2,0,213,22)&&hash=="F0FEA916546D650F514F93D519686E2A10113AF9F902121C76E327CDDC27401C");
+           (version==new System.Version(2,0,213,22)&&hash=="F0FEA916546D650F514F93D519686E2A10113AF9F902121C76E327CDDC27401C") ||
+           (version==new System.Version(2,0,213,23)&&hash=="E297169DD51238D68A5302F2F7E22D9F72EC43C5BE4010173CACECE5A3E977CA");
    }
   }
   static string Operand(object operand,Dictionary<Label,int> labels){
