@@ -33,6 +33,28 @@ namespace RussianLocalization
         private const string RepoName = "CoQ-ru-translate-public";
         private const string ApiLatestReleaseUrl = "https://api.github.com/repos/" + RepoOwner + "/" + RepoName + "/releases/latest";
         private const string UserAgent = "CavesOfQud-RussianLocalization-Updater";
+        // Private QA opt-out, exact marker under this registered mod only.
+        // No marker => updater behavior is unchanged. Never ship the marker in a public release.
+        internal const string QaHoldToken = "SOL-QA:86ab5e59005d0d0d43eb11fb6cb27d5bf158635c:7e04d299f2d45cf68df6fe27e5e75da4bac4fe0ee27a8cabe8679f46235cc0f2";
+        internal static bool QaHoldMarkerMatches(string content) {return String.Equals(content==null?null:content.Trim(),QaHoldToken,StringComparison.Ordinal);}
+        internal static bool ReadQaHold(bool registered, Func<string> read) {return registered && read!=null && QaHoldMarkerMatches(read());}
+        private static bool _qaHoldLogged;
+        private static bool SkipPrivateQaUpdate() {
+            try {
+                var self=XRL.ModManager.GetMod(typeof(UpdateService).Assembly);
+                bool registered=self!=null && System.Object.ReferenceEquals(self.Assembly,typeof(UpdateService).Assembly) && !String.IsNullOrEmpty(self.Path);
+                bool held=ReadQaHold(registered,delegate {
+                    var f=new FileInfo(Path.Combine(self.Path,".sol-qa-updater-hold.txt"));
+                    return f.Exists && f.Length<=1024 ? File.ReadAllText(f.FullName) : null;
+                });
+                if(!held)return false;
+                LastStatusMessage="Private QA package: updater skipped by exact local hold marker.";
+                IsCheckCompleted=true;
+                if(!_qaHoldLogged){_qaHoldLogged=true;TranslationEngine.LogInfo("[UpdateService] "+LastStatusMessage);}
+                return true;
+            }catch{return false;}
+        }
+
 
         private const string PrefKeyLastCheckTime = "RuMod_LastUpdateCheckUtcTicks";
         private const string PrefKeySnoozedPrefix = "RuMod_UpdateSnoozed_";
@@ -123,6 +145,7 @@ namespace RussianLocalization
         /// </summary>
         public static void StartBackgroundCheck()
         {
+            if (SkipPrivateQaUpdate()) return;
             if (_checkStarted) return;
             _checkStarted = true;
 
@@ -141,6 +164,7 @@ namespace RussianLocalization
         /// </summary>
         public static void OnMainMenuUpdate(object mainMenuInstance)
         {
+            if (SkipPrivateQaUpdate()) return;
             try
             {
                 bool isWorkshop = IsSteamWorkshopInstall();
@@ -185,6 +209,7 @@ namespace RussianLocalization
         /// </summary>
         public static void CheckForUpdates(bool manual)
         {
+            if (SkipPrivateQaUpdate()) return;
             Task.Run(() =>
             {
                 PerformCheck(manual);
@@ -217,6 +242,7 @@ namespace RussianLocalization
 
         private static void PerformCheck(bool manual)
         {
+            if (SkipPrivateQaUpdate()) return;
             lock (SyncLock)
             {
                 if (_checkInProgress) return;
@@ -429,7 +455,7 @@ namespace RussianLocalization
                 UnityEngine.Debug.LogWarning("[UpdateService] Не удалось прочитать версию из manifest.json: " + ex.Message);
             }
 
-            return new Version(1, 0, 9, 0);
+            return new Version(1, 0, 23, 0);
         }
 
         private static string CleanMarkdownChangelog(string raw)
@@ -454,6 +480,7 @@ namespace RussianLocalization
 
         private static void TryShowAutoUpdatePrompt()
         {
+            if (SkipPrivateQaUpdate()) return;
             if (AvailableRelease == null) return;
 
             string snoozeKey = PrefKeySnoozedPrefix + AvailableRelease.TagName;
@@ -503,6 +530,7 @@ namespace RussianLocalization
 
         public static void StartDownloadAndInstall(ReleaseInfo release)
         {
+            if (SkipPrivateQaUpdate()) return;
             if (release == null || string.IsNullOrEmpty(release.DownloadUrl))
             {
                 ShowInGameNotification("Ошибка: ссылка на скачивание релиза недоступна.");
@@ -518,6 +546,7 @@ namespace RussianLocalization
 
         private static void DownloadAndApply(ReleaseInfo release)
         {
+            if (SkipPrivateQaUpdate()) return;
             string tempDir = Path.Combine(Path.GetTempPath(), "CoQ_RussianLocalization_Update");
             string zipPath = Path.Combine(tempDir, "update.zip");
             string extractDir = Path.Combine(tempDir, "extracted");

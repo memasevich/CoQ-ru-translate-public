@@ -1,0 +1,49 @@
+{
+  "Title": "Выбор способа передвижения",
+  "SingularTitle": "Передвижение",
+  "SpeedLabel": "Базовая скорость передвижения:",
+  "Rows": [
+    {
+      "Name": "Gas Bags",
+      "MoveSpeed": 80,
+      "English": [
+        "Cannot be tripped or slipped or negatively affected by passing over ground terrain",
+        "Activated ability \"Puff\", move up to 4 squares in a single direction. Cooldown 30.",
+        "+2 bonus rank to all gas generation mutations"
+      ],
+      "Russian": [
+        "Вы не падаете от подножек, не поскальзываетесь и не страдаете от поверхности под вами.",
+        "Активная способность «Выброс газа»: перемещение по прямой на расстояние до 4 клеток. Перезарядка: 30 ходов.",
+        "+2 ранга ко всем мутациям, вырабатывающим газ."
+      ]
+    },
+    {
+      "Name": "Motile Roots",
+      "MoveSpeed": 80,
+      "English": [
+        "Activated ability \"Take root\" to get +20 resist to force movement, +2 AV, and +20% str/agility/willpower.",
+        "Takes one turn to unroot when you try to move again."
+      ],
+      "Russian": [
+        "Активная способность «Укорениться»: +20 к сопротивлению принудительному перемещению, +2 ПБ и +20% к силе, ловкости и силе воли.",
+        "Чтобы вырвать корни и снова двинуться с места, потребуется один ход."
+      ]
+    },
+    {
+      "Name": "Wheeled Pot",
+      "MoveSpeed": 90,
+      "English": [
+        "Sprint at 3x speed",
+        "+1 charge distance",
+        "Prone to slip further than usual",
+        "Cannot take roots equipment off"
+      ],
+      "Russian": [
+        "При спринте скорость утраивается.",
+        "+1 к дальности разгона.",
+        "При скольжении вас уносит дальше обычного.",
+        "Нельзя снять снаряжение с корней."
+      ]
+    }
+  ]
+}

@@ -86,6 +86,17 @@ namespace RussianLocalization
             {
                 if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
 
+                var liquid = Patches.CanyonLiquidContact.Current;
+                if (liquid != null && !string.IsNullOrEmpty(Message) && Patches.CanyonTravelText.IsSwimLine(Message))
+                {
+                    string localized = Patches.CanyonTravelText.Swim(Message, liquid.GetPrimaryLiquidID(), liquid.GetSecondaryLiquidID());
+                    if (localized != null)
+                    {
+                        Message = localized;
+                        return;
+                    }
+                }
+
                 // Старый формат консольных сообщений использует ampersand-цвета
                 // (&g, &Y, &C и т. п.). Этот перехват умеет восстановить только
                 // один {{color|...}}-тег и при перестроении строки терял границы

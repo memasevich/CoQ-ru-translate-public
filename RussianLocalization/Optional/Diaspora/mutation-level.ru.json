@@ -1,0 +1,861 @@
+[
+  {
+    "MutationType": "XRL.World.Parts.Mutation.PrehensileTail",
+    "TemplateID": "Mutation.Prehensile Tail.LevelText",
+    "Nodes": [
+      {
+        "Kind": "Stat",
+        "Name": "AttackChance",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": "% chance for your prehensile tail to deliver an additional melee attack whenever you make a melee attack",
+        "Russian": "% — вероятность дополнительной атаки хватательным хвостом при каждой вашей атаке ближнего боя"
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.IntoxicatingFragrance",
+    "TemplateID": "Mutation.Intoxicating Fragrance.LevelText",
+    "Nodes": [
+      {
+        "Kind": "Text",
+        "Text": "Affected creatures fight for you but cannot be traded with.",
+        "Russian": "Попавшие под действие аромата существа сражаются за вас, но торговать с ними нельзя."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Fragrance emits from you and travels further each round.",
+        "Russian": "Аромат исходит от вас и с каждым раундом распространяется всё дальше."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Duration: ",
+        "Russian": "Длительность (раунды): "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "Duration",
+        "Unit": "round",
+        "OmitUnit": true
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Range: Radius ",
+        "Russian": "Радиус: "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "Radius",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": " around you",
+        "Russian": " вокруг вас"
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Save difficulty: Willpower ",
+        "Russian": "Сложность спасброска по Силе воли: "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "Save",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "StatLine",
+        "Name": "Cooldown",
+        "Unit": "round",
+        "DisplayName": "Cooldown",
+        "HideValue": null,
+        "OmitUnit": true,
+        "ValuePrefix": "Восстановление (раунды): "
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.SeedSpitter",
+    "TemplateID": "Mutation.Seed Spitter.LevelText",
+    "Nodes": [
+      {
+        "Kind": "Text",
+        "Text": "You gain an additional missile weapon slot occupied by your seed spitter.",
+        "Russian": "У вас появляется дополнительная ячейка стрелкового оружия. Её занимает ваш семяплюй."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Seed spit can be set to 'spray' to shoot a spray of projectiles or 'slug' to shoot a single projectile at +2 penetration.",
+        "Russian": "У семяплюя есть режим «дробь», выпускающий россыпь снарядов, и режим «пуля», выпускающий один снаряд с +2 к пробитию."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "PV: ",
+        "Russian": "Пробитие: "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "PV",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Seed damage: ",
+        "Russian": "Урон семян: "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "SeedDamage",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Spray shot: ",
+        "Russian": "Семян в дробовом выстреле: "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "SpraySeeds",
+        "Unit": "seed",
+        "OmitUnit": true
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Slug damage: ",
+        "Russian": "Урон пули: "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "SlugDamage",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Seed accrual rate: ",
+        "Russian": "Пополнение (семена / раунды): "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "SpraySeeds",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": " every ",
+        "Russian": " / "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "AccrualRounds",
+        "Unit": "round",
+        "OmitUnit": true
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Maximum number of seeds: ",
+        "Russian": "Максимум семян: "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "MaxSeeds",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Seed Spitter counts as a rifle.",
+        "Russian": "Семяплюй считается винтовкой."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Weapon accuracy: ",
+        "Russian": "Точность оружия: "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "Accuracy",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "If you fire no other missile weapons as you fire your seed spitter, your seeds get an additional +2 penetration.",
+        "Russian": "Если вместе с семяплюем вы не стреляете из другого дальнобойного оружия, семена получают ещё +2 к пробитию."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.DigestiveJuices",
+    "TemplateID": "Mutation.Digestive Juices.LevelText",
+    "Nodes": [
+      {
+        "Kind": "Switch",
+        "Name": "LevelMatch",
+        "Cases": {
+          "raise": [
+            {
+              "Kind": "Text",
+              "Text": "Increased volume of spat acid.",
+              "Russian": "При плевке выделяется больше кислоты."
+            },
+            {
+              "Kind": "Text",
+              "Text": "\n",
+              "Russian": "\n"
+            }
+          ]
+        }
+      },
+      {
+        "Kind": "Text",
+        "Text": "You can eat food.",
+        "Russian": "Вы можете есть пищу."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Photosynthesis produces starch and lignin that can be used as ingredients in cooked meals.",
+        "Russian": "В ходе фотосинтеза образуются крахмал и лигнин. Их можно использовать при готовке."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Your melee attacks deal an extra ",
+        "Russian": "Ваши атаки ближнего боя дополнительно наносят от "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "LowDamage",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": " to ",
+        "Russian": " до "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "HighDamage",
+        "Unit": ""
+      },
+      {
+        "Kind": "Text",
+        "Text": " acid damage on hit.",
+        "Russian": " урона кислотой при попадании."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "You spit small pools of brackish acid.",
+        "Russian": "Вы выплёвываете солоноватую кислоту, оставляя небольшие лужицы."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "StatLine",
+        "Name": "Area",
+        "Unit": "",
+        "DisplayName": "Area",
+        "HideValue": null,
+        "ValuePrefix": "Площадь: ",
+        "ValueShape": "Area3x3"
+      },
+      {
+        "Kind": "StatLine",
+        "Name": "Range",
+        "Unit": "",
+        "DisplayName": "Range",
+        "HideValue": null,
+        "ValuePrefix": "Дальность: "
+      },
+      {
+        "Kind": "StatLine",
+        "Name": "Cooldown",
+        "Unit": "round",
+        "DisplayName": "Cooldown",
+        "HideValue": null,
+        "ValuePrefix": "Восстановление (раунды): ",
+        "OmitUnit": true
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.SharpClaws",
+    "TemplateID": "Mutation.Claws.LevelText",
+    "Nodes": [
+      {
+        "Kind": "StatLine",
+        "Name": "Damage",
+        "Unit": "",
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "ValuePrefix": "Прирост урона: ",
+        "ValueShape": "NativeDice"
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.Muzzle",
+    "TemplateID": "Mutation.Muzzle.LevelText",
+    "Nodes": [
+      {
+        "Kind": "StatLine",
+        "Name": "Damage",
+        "Unit": "",
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "ValuePrefix": "Прирост урона: ",
+        "ValueShape": "NativeDice"
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.BroadPaws",
+    "TemplateID": "Mutation.Broad Paws.LevelText",
+    "Nodes": [
+      {
+        "Kind": "StatLine",
+        "Name": "Damage",
+        "Unit": "",
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "ValuePrefix": "Прирост урона: ",
+        "ValueShape": "NativeDice"
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.BroadFists",
+    "TemplateID": "Mutation.Broad Fists.LevelText",
+    "Nodes": [
+      {
+        "Kind": "StatLine",
+        "Name": "Damage",
+        "Unit": "",
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "ValuePrefix": "Прирост урона: ",
+        "ValueShape": "NativeDice"
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.GiantClaw",
+    "TemplateID": "Mutation.Giant Claw.LevelText",
+    "Nodes": [
+      {
+        "Kind": "StatLine",
+        "Name": "Damage",
+        "Unit": "",
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "ValuePrefix": "Прирост урона: ",
+        "ValueShape": "NativeDice"
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.Hooves",
+    "TemplateID": "Mutation.Hooves.LevelText",
+    "Nodes": [
+      {
+        "Kind": "StatLine",
+        "Name": "Damage",
+        "Unit": "",
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "ValuePrefix": "Прирост урона: ",
+        "ValueShape": "NativeDice"
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.ThickBark",
+    "TemplateID": "Mutation.Thick Bark.LevelText",
+    "Nodes": [
+      {
+        "Kind": "Stat",
+        "Name": "AV",
+        "Unit": "",
+        "Filters": [
+          "signed"
+        ]
+      },
+      {
+        "Kind": "Text",
+        "Text": " AV",
+        "Russian": " ПБ"
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Stat",
+        "Name": "AcidResist",
+        "Unit": "",
+        "Filters": [
+          "signed"
+        ]
+      },
+      {
+        "Kind": "Text",
+        "Text": " Acid Resistance",
+        "Russian": " к сопротивлению кислоте"
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Stat",
+        "Name": "ElectricResist",
+        "Unit": "",
+        "Filters": [
+          "signed"
+        ]
+      },
+      {
+        "Kind": "Text",
+        "Text": " Electrical Resistance",
+        "Russian": " к сопротивлению электричеству"
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Text",
+        "Text": "Cannot wear body armor.",
+        "Russian": "Нельзя носить нательную броню."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.Photosynthesis",
+    "TemplateID": "Mutation.Photosynthesis.LevelText",
+    "Nodes": [
+      {
+        "Kind": "Text",
+        "Text": "You can bask in the sunlight instead of eating a meal to gain a special metabolizing effect for ",
+        "Russian": "Вы можете греться на солнце вместо еды и получать особый эффект метаболизма. Длительность (дни): "
+      },
+      {
+        "Kind": "Stat",
+        "Name": "DurationDay",
+        "Unit": "day",
+        "OmitUnit": true
+      },
+      {
+        "Kind": "Text",
+        "Text": ".",
+        "Russian": "."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "Switch",
+        "Name": "BonusPhysical",
+        "Cases": {
+          "0": []
+        },
+        "Default": [
+          {
+            "Kind": "Stat",
+            "Name": "BonusPhysical",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "Text",
+            "Text": " Strength",
+            "Russian": " к Силе"
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "Stat",
+            "Name": "BonusPhysical",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "Text",
+            "Text": " Agility",
+            "Russian": " к Ловкости"
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "Stat",
+            "Name": "BonusPhysical",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "Text",
+            "Text": " Toughness",
+            "Russian": " к Стойкости"
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      },
+      {
+        "Kind": "Switch",
+        "Name": "BonusMental",
+        "Cases": {
+          "0": []
+        },
+        "Default": [
+          {
+            "Kind": "Stat",
+            "Name": "BonusMental",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "Text",
+            "Text": " Intelligence",
+            "Russian": " к Интеллекту"
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "Stat",
+            "Name": "BonusMental",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "Text",
+            "Text": " Willpower",
+            "Russian": " к Силе воли"
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "Stat",
+            "Name": "BonusMental",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "Text",
+            "Text": " Ego",
+            "Russian": " к Эго"
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      },
+      {
+        "Kind": "Switch",
+        "Name": "BonusResist",
+        "Cases": {
+          "0": []
+        },
+        "Default": [
+          {
+            "Kind": "Stat",
+            "Name": "BonusResist",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "Text",
+            "Text": " Heat Resistance",
+            "Russian": " к сопротивлению жару"
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "Stat",
+            "Name": "BonusResist",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "Text",
+            "Text": " Cold Resistance",
+            "Russian": " к сопротивлению холоду"
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "Stat",
+            "Name": "BonusResist",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "Text",
+            "Text": " Acid Resistance",
+            "Russian": " к сопротивлению кислоте"
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "Stat",
+            "Name": "BonusResist",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "Text",
+            "Text": " Electric Resistance",
+            "Russian": " к сопротивлению электричеству"
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      },
+      {
+        "Kind": "Switch",
+        "Name": "StarchServings",
+        "Cases": {
+          "0": []
+        },
+        "Default": [
+          {
+            "Kind": "Text",
+            "Text": "While in the sunlight, you accrue starch and lignin that you can use as ingredients in meals you cook (max ",
+            "Russian": "На солнце вы накапливаете крахмал и лигнин для готовки (макс. порций каждого: "
+          },
+          {
+            "Kind": "Stat",
+            "Name": "StarchServings",
+            "Unit": "serving",
+            "OmitUnit": true
+          },
+          {
+            "Kind": "Text",
+            "Text": " of each).",
+            "Russian": ")."
+          },
+          {
+            "Kind": "Text",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      },
+      {
+        "Kind": "Stat",
+        "Name": "BonusCamoflage",
+        "Unit": "",
+        "Filters": [
+          "signed"
+        ]
+      },
+      {
+        "Kind": "Text",
+        "Text": " DV while occupying the same space as foliage",
+        "Russian": " УК, пока вы находитесь в одной клетке с листвой"
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.TeleportOthers",
+    "TemplateID": "Mutation.Teleport Others.LevelText",
+    "Nodes": [
+      {
+        "Kind": "Text",
+        "Text": "Every creature and item within the radius around you is teleported to a random space within the radius.",
+        "Russian": "Все существа и предметы в области вокруг вас переносятся на случайные клетки в пределах той же области."
+      },
+      {
+        "Kind": "Text",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "StatLine",
+        "Name": "Radius",
+        "Unit": "",
+        "DisplayName": "Radius",
+        "HideValue": null,
+        "ValuePrefix": "Радиус: ",
+        "ValueShape": "NativeRadius",
+        "ValueWords": {
+          "whole map": "вся карта"
+        }
+      },
+      {
+        "Kind": "StatLine",
+        "Name": "Cooldown",
+        "Unit": "round",
+        "DisplayName": "Cooldown",
+        "HideValue": null,
+        "ValuePrefix": "Восстановление (раунды): ",
+        "OmitUnit": true
+      }
+    ]
+  }
+]

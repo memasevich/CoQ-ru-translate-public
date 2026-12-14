@@ -1,0 +1,38 @@
+[
+  {
+    "English": "Maximum charge: {MaxCharge}",
+    "Russian": "Максимальный заряд: {MaxCharge}"
+  },
+  {
+    "English": "Accrue base {BaseChargePerTurn} charge per turn",
+    "Russian": "Базовое накопление за ход: {BaseChargePerTurn}"
+  },
+  {
+    "English": "Can discharge all held charge for 1d4 damage per {DischargeChunk} charge",
+    "Russian": "Можно разрядить весь накопленный заряд, нанося 1d4 урона за каждые {DischargeChunk} единиц заряда"
+  },
+  {
+    "English": "Discharge can arc to adjacent targets dealing reduced damage, up to 1 target per {DischargeChunk} charge",
+    "Russian": "Разряд может перекидываться на соседние цели с уменьшением урона: до 1 цели за каждые {DischargeChunk} единиц заряда"
+  },
+  {
+    "English": "EMP causes involuntary discharge (difficulty 18 Willpower save)",
+    "Russian": "ЭМИ вызывает непроизвольный разряд (спасбросок Силы воли, сложность 18)"
+  },
+  {
+    "English": "You can drink change from electrical power sources.",
+    "Russian": "Вы можете поглощать заряд из источников электроэнергии."
+  },
+  {
+    "English": "You can drink charge from energy cells and capacitors.",
+    "Russian": "Вы можете поглощать заряд из энергетических ячеек и конденсаторов."
+  },
+  {
+    "English": "You gain {DamageAbsorbFactor} charge per point of electrical damage taken.",
+    "Russian": "Вы получаете {DamageAbsorbFactor} единиц заряда за каждую полученную единицу электрического урона."
+  },
+  {
+    "English": "You can provide charge to equipped devices that have integrated power.",
+    "Russian": "Вы можете питать экипированные устройства со встроенным питанием."
+  }
+]

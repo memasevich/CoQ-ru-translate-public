@@ -1,0 +1,14 @@
+[
+  {
+    "Category": "Mutated Animal",
+    "Title": "Animal Stock",
+    "Noun": "stock",
+    "Russian": "Выберите вид животного"
+  },
+  {
+    "Category": "Mutated Plant",
+    "Title": "Plant Stock",
+    "Noun": "stock",
+    "Russian": "Выберите вид растения"
+  }
+]

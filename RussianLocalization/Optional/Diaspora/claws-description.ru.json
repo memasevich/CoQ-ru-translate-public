@@ -1,0 +1,25 @@
+{
+  "Frame": "Ваши {value} остры и отлично подходят для режущих ударов.",
+  "Rows": [
+    {
+      "Variant": "SharpClaws Claw",
+      "English": "claws",
+      "Russian": "когти"
+    },
+    {
+      "Variant": "SharpClaws Reptile",
+      "English": "claws",
+      "Russian": "когти"
+    },
+    {
+      "Variant": "SharpClaws Talon",
+      "English": "talons",
+      "Russian": "когти"
+    },
+    {
+      "Variant": "SharpClaws Talon Alt",
+      "English": "talons",
+      "Russian": "когти"
+    }
+  ]
+}

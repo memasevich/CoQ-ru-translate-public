@@ -1,0 +1,10 @@
+[
+  {
+    "StatKey": "Range",
+    "What": "Range",
+    "SourceKey": "Mutated Frog",
+    "EnglishSource": "Mutated Frog",
+    "Positive": "\nДальность прыжка увеличена на {amount} (особенность: {source}).",
+    "Negative": "\nДальность прыжка уменьшена на {amount} (особенность: {source})."
+  }
+]

@@ -1,0 +1,17 @@
+[
+  {
+    "MutationType": "XRL.World.Parts.Mutation.SharpClaws",
+    "English": "Must have at least one hand or foot.",
+    "Russian": "Требуется хотя бы одна рука или нога."
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.PrehensileTail",
+    "English": "Must have Tail rank 2.",
+    "Russian": "Требуется мутация «Хвост» 2-го ранга."
+  },
+  {
+    "MutationType": "XRL.World.Parts.Mutation.Muzzle",
+    "English": "Must have at least one face.",
+    "Russian": "Требуется хотя бы одно лицо."
+  }
+]

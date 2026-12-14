@@ -1,0 +1,7 @@
+{
+  "Source": "=subject.They= must pounce at least =minrange.cardinal= =minrange.pluralize:square=.",
+  "Frame": "Минимальная дальность прыжка: {minimum} {unit}.",
+  "One": "клетка",
+  "Few": "клетки",
+  "Many": "клеток"
+}

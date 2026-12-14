@@ -1,0 +1,17 @@
+[
+  {
+    "Context": "Growl Fail MaxCanines",
+    "English": "You are already at your maximum number of canine followers.",
+    "Russian": "Вы уже достигли предела числа спутников-псовых."
+  },
+  {
+    "Context": "MutatedEquine Kick NoHindWeapon",
+    "English": "You do not have anything to kick with.",
+    "Russian": "Вам нечем лягнуть."
+  },
+  {
+    "Context": "Spear Impale No Target",
+    "English": "There's nothing there to impale.",
+    "Russian": "Там нечего пронзать."
+  }
+]

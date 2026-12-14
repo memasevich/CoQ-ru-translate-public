@@ -32,6 +32,7 @@ namespace RussianLocalization
 
         private static Dictionary<string, string> _chain;
         private static string[] _openings;
+        private static string[] _sentences;
         private static volatile bool _started;
         private static volatile bool _failed;
 
@@ -58,6 +59,7 @@ namespace RussianLocalization
                 var space = new Regex(@"\s+", RegexOptions.Compiled);
                 var chain = new Dictionary<string, List<string>>(StringComparer.Ordinal);
                 var openings = new List<string>();
+                var sentences = new List<string>();
                 int texts = 0;
 
                 foreach (var kv in TranslationEngine.staticDictionary)
@@ -86,6 +88,11 @@ namespace RussianLocalization
                     if (words.Length < 5 || words.Length > 120) continue;
 
                     openings.Add(words[0] + " " + words[1]);
+                    if (words.Length >= 8 && normalized.Length >= 60 && normalized.Length <= 260
+                        && (normalized.EndsWith(".") || normalized.EndsWith("!") || normalized.EndsWith("?")))
+                    {
+                        sentences.Add(normalized);
+                    }
                     for (int i = 0; i + 2 < words.Length; i++)
                     {
                         string key = words[i] + " " + words[i + 1];
@@ -110,6 +117,7 @@ namespace RussianLocalization
                 {
                     _chain = flat;
                     _openings = openings.ToArray();
+                    _sentences = sentences.ToArray();
                 }
 
                 TranslationEngine.LogInfo("[RussianLocalization] Markov corpus built from dictionary: " +
@@ -163,7 +171,13 @@ namespace RussianLocalization
                 JArray keys = root["keys"] as JArray;
                 JArray values = root["values"] as JArray;
                 JArray openings = root["OpeningWords"] as JArray;
-                if (keys == null || values == null || keys.Count != values.Count) return;
+                JArray sentenceArray = root["Sentences"] as JArray;
+                if (keys == null || values == null || keys.Count != values.Count || keys.Count == 0)
+                {
+                    TranslationEngine.LogInfo("[RussianLocalization] Markov corpus shape invalid, rebuilding from dictionary...");
+                    BuildFromDictionary();
+                    return;
+                }
 
                 Dictionary<string, string> chain = new Dictionary<string, string>(keys.Count, StringComparer.Ordinal);
                 for (int i = 0; i < keys.Count; i++)
@@ -183,10 +197,28 @@ namespace RussianLocalization
                     }
                 }
 
+                List<string> sentenceList = new List<string>();
+                if (sentenceArray != null)
+                {
+                    for (int i = 0; i < sentenceArray.Count; i++)
+                    {
+                        string s = sentenceArray[i].ToString();
+                        if (!string.IsNullOrEmpty(s)) sentenceList.Add(s);
+                    }
+                }
+
+                if (chain.Count == 0 || openingList.Count == 0)
+                {
+                    TranslationEngine.LogInfo("[RussianLocalization] Markov corpus is empty, rebuilding from dictionary...");
+                    BuildFromDictionary();
+                    return;
+                }
+
                 lock (Sync)
                 {
                     _chain = chain;
                     _openings = openingList.ToArray();
+                    _sentences = sentenceList.ToArray();
                 }
 
                 TranslationEngine.LogInfo("[RussianLocalization] Russian Markov corpus loaded: " +
@@ -194,8 +226,9 @@ namespace RussianLocalization
             }
             catch (Exception ex)
             {
-                _failed = true;
-                TranslationEngine.LogInfo("[RussianLocalization] Russian Markov corpus failed: " + ex.Message);
+                TranslationEngine.LogInfo("[RussianLocalization] Russian Markov corpus failed: " + ex.Message + "; rebuilding from dictionary...");
+                try { BuildFromDictionary(); }
+                catch { _failed = true; }
             }
         }
 
@@ -226,7 +259,7 @@ namespace RussianLocalization
             return GenerateSentenceCore();
         }
 
-        private static string GenerateSentenceCore()
+        private static string GenerateSentenceCore(System.Random seeded = null)
         {
             Dictionary<string, string> chain;
             string[] openings;
@@ -237,7 +270,15 @@ namespace RussianLocalization
             }
             if (chain == null || openings == null || openings.Length == 0) return null;
 
-            string opening = openings[Next(0, openings.Length - 1)];
+            string[] sentences;
+            lock (Sync) sentences = _sentences;
+            if (sentences != null && sentences.Length > 0)
+            {
+                int idx = seeded == null ? Next(0, sentences.Length - 1) : seeded.Next(sentences.Length);
+                return sentences[idx];
+            }
+
+            string opening = openings[seeded == null ? Next(0, openings.Length - 1) : seeded.Next(openings.Length)];
             string[] words = opening.Split(' ');
             if (words.Length < 2) return null;
 
@@ -255,7 +296,7 @@ namespace RussianLocalization
                 string[] candidates = value.Split(Separator);
                 if (candidates.Length == 0) break;
 
-                string next = candidates[Next(0, candidates.Length - 1)];
+                string next = candidates[seeded == null ? Next(0, candidates.Length - 1) : seeded.Next(candidates.Length)];
                 if (string.IsNullOrEmpty(next)) break;
 
                 sb.Append(' ').Append(next);
@@ -263,7 +304,7 @@ namespace RussianLocalization
                 prev1 = next;
 
                 bool sentenceEnd = next.EndsWith(".") || next.EndsWith("!") || next.EndsWith("?");
-                if (sentenceEnd && CountWords(sb) >= 8) break;
+                if (sentenceEnd && CountWords(sb) >= 4) break;
             }
 
             return sb.ToString();
@@ -368,6 +409,12 @@ namespace RussianLocalization
             string text = GenerateSentence();
             if (string.IsNullOrEmpty(text)) return null;
 
+            return ShortenTitle(text);
+        }
+
+        private static string ShortenTitle(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
             // Заголовок: короткая фраза без финальной точки.
             string[] words = text.Split(' ');
             int take = Math.Min(words.Length, 5);
@@ -396,6 +443,53 @@ namespace RussianLocalization
         /// Один раз при открытии книги: если страницы сохранены на английском,
         /// перегенерируем их из русской цепи (Title и Pages обновятся и останутся в сейве).
         /// </summary>
+        // A short excerpt is cached in Sentence. The game's read action can show
+        // it without calling BookUI or regenerating Pages.
+        public static void PrepareBookForReading(XRL.World.Parts.MarkovBook book)
+        {
+            if (!IsReady || !TranslationEngine.IsEnabled || book == null) return;
+            try
+            {
+                if (LooksLikeLegacyEnglish(book.Sentence))
+                {
+                    string replacement = GenerateCleanBookLine(book.BookSeed, 0x53454E54);
+                    if (!string.IsNullOrEmpty(replacement)) book.Sentence = replacement;
+                }
+
+                string legacyTitle = book.Title;
+                if (LooksLikeLegacyEnglish(legacyTitle))
+                {
+                    // Prefer a real localized title when one exists. A generated
+                    // title is a fallback, not a replacement for curated wording.
+                    string title = TranslationEngine.TranslateText(legacyTitle);
+                    if (string.IsNullOrEmpty(title) || title == legacyTitle || !ContainsCyrillicChar(title)
+                        || LatinWord.IsMatch(BookStyleControls.Replace(title, "")))
+                        title = ShortenTitle(GenerateCleanBookLine(book.BookSeed, 0x5449544C, title: true));
+                    if (!string.IsNullOrEmpty(title)) book.Title = title;
+                }
+
+                if (!string.IsNullOrEmpty(book.Title) && book.ParentObject != null)
+                {
+                    string display = book.ParentObject.DisplayName;
+                    if ((display == legacyTitle || LooksLikeLegacyEnglish(display)) && display != book.Title)
+                        book.ParentObject.DisplayName = book.Title;
+                }
+
+                if (!string.IsNullOrEmpty(legacyTitle) && legacyTitle != book.Title)
+                    TranslationEngine.RegisterRuntimeTitle(legacyTitle, book.Title);
+            }
+            catch (Exception ex)
+            {
+                TranslationEngine.LogInfo("[RussianLocalization] Book excerpt migration failed: " + ex.Message);
+            }
+        }
+
+        public static void ReadBookPrefix(XRL.World.Parts.MarkovBook __instance, XRL.World.InventoryActionEvent __0)
+        {
+            if (__0 != null && __0.Command == "Read" && __0.Actor != null && __0.Actor.IsPlayer())
+                PrepareBookForReading(__instance);
+        }
+
         public static void MigrateBook(XRL.World.Parts.MarkovBook book)
         {
             if (!IsReady || book == null) return;
@@ -501,6 +595,46 @@ namespace RussianLocalization
             return count;
         }
 
+        private static readonly Regex BookStyleControls = new Regex(
+            @"[&^][A-Za-z]|<[^>]+>|\{\{[^{}|]{0,40}\|", RegexOptions.CultureInvariant);
+        private static readonly Regex LatinWord = new Regex(
+            @"(?<![\p{L}\p{N}-])[A-Za-z]{2,}(?![\p{L}\p{N}-])", RegexOptions.CultureInvariant);
+        private static readonly HashSet<string> EnglishConnectives = new HashSet<string>(
+            new[] { "the", "and", "that", "with", "from", "were", "they", "this", "their", "have", "when",
+                    "into", "where", "but", "are", "was", "would", "could", "upon", "as", "of", "to", "you",
+                    "your", "there", "will", "for", "his", "her", "not" }, StringComparer.OrdinalIgnoreCase);
+
+        private static bool LooksLikeLegacyEnglish(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            string visible = BookStyleControls.Replace(value, "");
+            var latin = LatinWord.Matches(visible);
+            if (latin.Count == 0) return false;
+            if (!ContainsCyrillicChar(visible)) return true;
+
+            int grammar = 0;
+            foreach (Match word in latin)
+                if (EnglishConnectives.Contains(word.Value) && ++grammar >= 2) return true;
+            return latin.Count >= 5;
+        }
+
+        private static readonly Regex BookTitleUiOpening = new Regex(
+            @"^(?:При экипировке|Вы получаете|Этот предмет|Нажмите|Можно использовать|Уровень повышается)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static string GenerateCleanBookLine(int bookSeed, int salt, bool title = false)
+        {
+            var random = new System.Random(unchecked(bookSeed ^ salt));
+            for (int i = 0; i < 6; i++)
+            {
+                string text = GenerateSentenceCore(random);
+                if (!string.IsNullOrEmpty(text) && ContainsCyrillicChar(text) && !LooksLikeLegacyEnglish(text)
+                    && (!title || !BookTitleUiOpening.IsMatch(text)))
+                    return text;
+            }
+            return null;
+        }
+
         private static bool ContainsCyrillicChar(string s)
         {
             if (string.IsNullOrEmpty(s)) return false;
@@ -604,6 +738,11 @@ namespace RussianLocalization
                 // Миграция старых книг: при открытии перегенерируем английские страницы.
                 try
                 {
+                    var readBook = typeof(XRL.World.Parts.MarkovBook).GetMethod("HandleEvent",
+                        new[] { typeof(XRL.World.InventoryActionEvent) });
+                    if (readBook != null)
+                        harmony.Patch(readBook, prefix: new HarmonyMethod(typeof(RussianMarkov).GetMethod("ReadBookPrefix")));
+
                     var showBook = typeof(XRL.UI.BookUI).GetMethod("ShowBook", new Type[]
                     {
                         typeof(XRL.World.Parts.MarkovBook),
