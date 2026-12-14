@@ -455,7 +455,7 @@ namespace RussianLocalization
                 UnityEngine.Debug.LogWarning("[UpdateService] Не удалось прочитать версию из manifest.json: " + ex.Message);
             }
 
-            return new Version(1, 0, 23, 0);
+            return new Version(1, 0, 24, 0);
         }
 
         private static string CleanMarkdownChangelog(string raw)

@@ -10427,7 +10427,7 @@ namespace RussianLocalization
                     if (v != null) return "Перевод: memasevich · версия " + v.Major + "." + v.Minor + "." + v.Build;
                 }
                 catch { }
-                return "Перевод: memasevich · версия 1.0.23";
+                return "Перевод: memasevich · версия 1.0.24";
             }
         }
 
