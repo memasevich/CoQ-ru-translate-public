@@ -22071,7 +22071,17 @@ namespace RussianLocalization
 
             string exact;
 
-            if (trimmed.Length == 0 || !staticDictionary.TryGetValue(trimmed, out exact)) return false;
+            if (trimmed.Length == 0) return false;
+
+            if (!staticDictionary.TryGetValue(trimmed, out exact))
+
+            {
+
+                string normalized = trimmed.Replace("\r\n", "\n").Replace((char)13, (char)10);
+
+                if (!staticDictionary.TryGetValue(normalized, out exact)) return false;
+
+            }
 
 
 
@@ -27233,7 +27243,7 @@ namespace RussianLocalization
 
         [HarmonyPatch("GetData", new Type[] { typeof(bool) })]
 
-        public static void GetData_Postfix(ref string __result)
+        public static void GetData_Postfix(XRL.Help.XRLManualPage __instance, ref string __result)
 
         {
 
@@ -27241,9 +27251,19 @@ namespace RussianLocalization
 
             {
 
-                if (!TranslationEngine.Initialized || string.IsNullOrEmpty(__result)) return;
+                if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled || string.IsNullOrEmpty(__result)) return;
 
-
+                if (__instance != null && !string.IsNullOrEmpty(__instance.Topic))
+                {
+                    string manualKey = "=MANUAL:" + __instance.Topic + "=";
+                    string manualText;
+                    if (TranslationEngine.staticDictionary.TryGetValue(manualKey, out manualText)
+                        && !string.IsNullOrEmpty(manualText))
+                    {
+                        __result = manualText.Replace("[[", "").Replace("]]", "");
+                        return;
+                    }
+                }
 
                 string translated;
 
