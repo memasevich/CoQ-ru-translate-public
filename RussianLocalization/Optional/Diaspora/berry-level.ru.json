@@ -1,0 +1,120 @@
+{
+  "TemplateID": "Mutation.Explosive Berries.LevelText",
+  "Nodes": [
+    {
+      "Kind": "Text",
+      "Text": "You grow exploding berries on your body that you can throw. They deal damage and knock your enemies back.",
+      "Russian": "На вашем теле растут взрывные ягоды. Брошенная ягода наносит урон и отбрасывает врагов."
+    },
+    {
+      "Kind": "Text",
+      "Text": "\n",
+      "Russian": "\n"
+    },
+    {
+      "Kind": "Text",
+      "Text": "Berry damage: ",
+      "Russian": "Урон ягод: "
+    },
+    {
+      "Kind": "Stat",
+      "Name": "FruitDamage",
+      "Unit": ""
+    },
+    {
+      "Kind": "Text",
+      "Text": "\n",
+      "Russian": "\n"
+    },
+    {
+      "Kind": "Text",
+      "Text": "Berry knockback force: ",
+      "Russian": "Сила отбрасывания ягод: "
+    },
+    {
+      "Kind": "Stat",
+      "Name": "FruitForce",
+      "Unit": ""
+    },
+    {
+      "Kind": "Text",
+      "Text": "\n",
+      "Russian": "\n"
+    },
+    {
+      "Kind": "Text",
+      "Text": "You throw berries as if your Strength and Agility were each greater by ",
+      "Russian": "При броске ягод ваша Сила и Ловкость считаются выше на "
+    },
+    {
+      "Kind": "Stat",
+      "Name": "ThrowBonus",
+      "Unit": ""
+    },
+    {
+      "Kind": "Text",
+      "Text": ".",
+      "Russian": "."
+    },
+    {
+      "Kind": "Text",
+      "Text": "\n",
+      "Russian": "\n"
+    },
+    {
+      "Kind": "Text",
+      "Text": "Max number of berries: ",
+      "Russian": "Максимум ягод: "
+    },
+    {
+      "Kind": "Stat",
+      "Name": "MaxFruit",
+      "Unit": ""
+    },
+    {
+      "Kind": "Text",
+      "Text": "\n",
+      "Russian": "\n"
+    },
+    {
+      "Kind": "Text",
+      "Text": "Rate of berry growth: 1 per ",
+      "Russian": "Скорость роста ягод: 1 за "
+    },
+    {
+      "Kind": "Stat",
+      "Name": "GrowthRounds",
+      "Unit": "round"
+    },
+    {
+      "Kind": "Text",
+      "Text": "\n",
+      "Russian": "\n"
+    },
+    {
+      "Kind": "Text",
+      "Text": "When exposed, melee attacks made against you that hit have a ",
+      "Russian": "Если ягоды не спрятаны, попавшие по вам атаки ближнего боя с вероятностью "
+    },
+    {
+      "Kind": "Stat",
+      "Name": "CrushChance",
+      "Unit": ""
+    },
+    {
+      "Kind": "Text",
+      "Text": "% chance to explode a berry, damaging creatures around you and knocking them back. You can hide your berries to prevent this chance.",
+      "Russian": "% взрывают ягоду, нанося урон существам вокруг и отбрасывая их. Чтобы избежать этого, ягоды можно спрятать."
+    },
+    {
+      "Kind": "Text",
+      "Text": "\n",
+      "Russian": "\n"
+    }
+  ],
+  "RoundForms": {
+    "One": "раунд",
+    "Few": "раунда",
+    "Many": "раундов"
+  }
+}

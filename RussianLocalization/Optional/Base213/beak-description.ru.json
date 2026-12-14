@@ -1,0 +1,10 @@
+{
+  "Frame": "Ваше лицо украшает {value}.",
+  "Rows": [
+    {"Variant": "Beak", "English": "beak", "Russian": "клюв"},
+    {"Variant": "Beak Bill", "English": "bill", "Russian": "широкий клюв"},
+    {"Variant": "Beak Rostrum", "English": "rostrum", "Russian": "рострум"},
+    {"Variant": "Beak Frill", "English": "frill", "Russian": "воротник"},
+    {"Variant": "Beak Proboscis", "English": "proboscis", "Russian": "хоботок"}
+  ]
+}

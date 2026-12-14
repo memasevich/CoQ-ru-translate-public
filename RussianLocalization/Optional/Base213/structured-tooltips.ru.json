@@ -1,0 +1,37 @@
+{
+  "Increased": "Время восстановления увеличено на {value} из-за {reason}.",
+  "Reduced": "Время восстановления сокращено на {value} из-за {reason}.",
+  "Minimum": "Минимальное время восстановления: {value}.",
+  "Low": "низкой Силы воли",
+  "High": "высокой Силы воли",
+  "Resistances": [
+    {
+      "Id": "AcidResistance",
+      "Name": "acid resistance",
+      "English": "Your {{W|Acid Resist}} determines how much acid damage you ablate. At 100, you are immune to acid damage.",
+      "Russian": "Ваше {{W|сопротивление кислоте}} определяет, какую долю урона от кислоты вы поглощаете. При значении 100 вы невосприимчивы к урону от кислоты.",
+      "BaseRussian": "Базовое сопротивление кислоте: {value}."
+    },
+    {
+      "Id": "ColdResistance",
+      "Name": "cold resistance",
+      "English": "Your {{W|Cold Resist}} determines how much cold damage you ablate and how insulated you are from effects that reduce your temperature. At 100, you are immune to cold damage and your temperature cannot be reduced.",
+      "Russian": "Ваше {{W|сопротивление холоду}} определяет, какую долю урона от холода вы поглощаете и насколько защищены от эффектов, понижающих температуру тела. При значении 100 вы невосприимчивы к урону от холода, а температура вашего тела не может понижаться.",
+      "BaseRussian": "Базовое сопротивление холоду: {value}."
+    },
+    {
+      "Id": "ElectricResistance",
+      "Name": "electric resistance",
+      "English": "Your {{W|Electrical Resist}} determines how much electrical damage you ablate and how resistive you are to electric current. At 100, you are immune to electrical damage and you do not conduct electricity.",
+      "Russian": "Ваше {{W|сопротивление электричеству}} определяет, какую долю электрического урона вы поглощаете и насколько сопротивляетесь электрическому току. При значении 100 вы невосприимчивы к электрическому урону и не проводите электричество.",
+      "BaseRussian": "Базовое сопротивление электричеству: {value}."
+    },
+    {
+      "Id": "HeatResistance",
+      "Name": "heat resistance",
+      "English": "Your {{W|Heat Resist}} determines how much heat damage you ablate and how insulated you are from effects that increase your temperature. At 100, you are immune to heat damage and your temperature cannot be increased.",
+      "Russian": "Ваше {{W|сопротивление жару}} определяет, какую долю урона от жара вы поглощаете и насколько защищены от эффектов, повышающих температуру тела. При значении 100 вы невосприимчивы к урону от жара, а температура вашего тела не может повышаться.",
+      "BaseRussian": "Базовое сопротивление жару: {value}."
+    }
+  ]
+}

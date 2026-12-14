@@ -1,0 +1,998 @@
+[
+  {
+    "Context": "Mutated Ape Taunt Ability",
+    "ID": "Taunt",
+    "English": "Taunt",
+    "Russian": "Провокация"
+  },
+  {
+    "Context": "MutatedBear Roar Ability",
+    "ID": "Roar",
+    "English": "Roar",
+    "Russian": "Рёв"
+  },
+  {
+    "Context": "Mutated Dog Growl Ability",
+    "ID": "Growl",
+    "English": "Growl",
+    "Russian": "Рычание"
+  },
+  {
+    "Context": "MutatedEquine GetRunningBehavior Ability Name",
+    "ID": "Gallop",
+    "English": "Gallop",
+    "Russian": "Галоп"
+  },
+  {
+    "Context": "Mutated Bush Trim Ability",
+    "ID": "Trim Self",
+    "English": "Trim Self",
+    "Russian": "Подстричься"
+  },
+  {
+    "Context": "Mutated Chameleon Camouflage Ability",
+    "ID": "Camouflage",
+    "English": "Camouflage",
+    "Russian": "Камуфляж"
+  },
+  {
+    "Context": "AbilityTakeRootActivate",
+    "ID": "Take Root",
+    "English": "Take Root",
+    "Russian": "Укорениться"
+  },
+  {
+    "Context": "AbilityTakeRootDeactivate",
+    "ID": "Unroot",
+    "English": "Unroot",
+    "Russian": "Освободить корни"
+  },
+  {
+    "Context": "SeedSpitter Ability Name Initial",
+    "ID": "Seed Spitter: spray",
+    "English": "Seed Spitter: spray",
+    "Russian": "Семенной плевун: дробь"
+  },
+  {
+    "Context": "ApplyIberTraits Custom Chargen - Maneuvers",
+    "ID": "Can sprint and charge in deep water",
+    "English": "Can sprint and charge in deep water",
+    "Russian": "Можно использовать «Спринт» и «Рывок» в глубокой воде."
+  },
+  {
+    "Context": "ApplyIberTraits Custom Chargen - Swimming",
+    "ID": "Suffers no movement penalty for swimming",
+    "English": "Suffers no movement penalty for swimming",
+    "Russian": "Не получает штрафов к передвижению при плавании."
+  },
+  {
+    "Context": "Trim Pick Faction Title",
+    "ID": "Choose a faction to look like.",
+    "English": "Choose a faction to look like.",
+    "Russian": "Выберите фракцию, на представителей которой хотите быть похожи."
+  },
+  {
+    "Context": "Growl Select Target",
+    "ID": "Who would you like to growl at?",
+    "English": "Who would you like to growl at?",
+    "Russian": "На кого вы хотите зарычать?"
+  },
+  {
+    "Context": "ThickBark Compatibility Plant",
+    "ID": "Must be a plant.",
+    "English": "Must be a plant.",
+    "Russian": "Нужно быть растением."
+  },
+  {
+    "Context": "Spear Primary Missing",
+    "ID": "You must have a spear equipped in your primary hand to swipe.",
+    "English": "You must have a spear equipped in your primary hand to swipe.",
+    "Russian": "Чтобы выполнить взмах, нужно держать копьё в основной руке."
+  },
+  {
+    "Context": "Scrounge Not Hungry",
+    "ID": "You aren't hungry.",
+    "English": "You aren't hungry.",
+    "Russian": "Вы не голодны."
+  },
+  {
+    "Context": "genotypeCategory.Mutated Animal.description",
+    "ID": "Mutations. Starting mutation points vary.",
+    "English": "Mutations. Starting mutation points vary.",
+    "Russian": "Доступны мутации. Начальное число очков мутации зависит от вида."
+  },
+  {
+    "Context": "genotypeCategory.Mutated Animal.description",
+    "ID": "Different species traits based on animal stock",
+    "English": "Different species traits based on animal stock",
+    "Russian": "Набор видовых особенностей зависит от вида животного"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Animal.description",
+    "ID": "Trait rankup instead of mutation point every 4th level",
+    "English": "Trait rankup instead of mutation point every 4th level",
+    "Russian": "На каждом четвёртом уровне вместо очка мутации повышается ранг видовой особенности"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Animal.description",
+    "ID": "Moderate starting attributes",
+    "English": "Moderate starting attributes",
+    "Russian": "Средние начальные характеристики"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Animal.description",
+    "ID": "Slanted attribute progression based on animal stock",
+    "English": "Slanted attribute progression based on animal stock",
+    "Russian": "Рост характеристик зависит от вида животного"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Animal.description",
+    "ID": "500 starting reputation with species faction",
+    "English": "500 starting reputation with species faction",
+    "Russian": "Начальная репутация у фракции своего вида: 500"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Animal.description",
+    "ID": "-600 reputation with {{C|the Putus Templar}}",
+    "English": "-600 reputation with {{C|the Putus Templar}}",
+    "Russian": "-600 репутации с {{C|тамплиерами Путуса}}"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Plant.description",
+    "ID": "Mutations. Starting mutation points vary.",
+    "English": "Mutations. Starting mutation points vary.",
+    "Russian": "Доступны мутации. Начальное число очков мутации зависит от вида."
+  },
+  {
+    "Context": "genotypeCategory.Mutated Plant.description",
+    "ID": "Unique locomotion method of choice",
+    "English": "Unique locomotion method of choice",
+    "Russian": "Можно выбрать особый способ передвижения"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Plant.description",
+    "ID": "Species traits: Photosynthesis and Regeneration",
+    "English": "Species traits: Photosynthesis and Regeneration",
+    "Russian": "Видовые особенности: фотосинтез и регенерация"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Plant.description",
+    "ID": "More species traits based on plant stock",
+    "English": "More species traits based on plant stock",
+    "Russian": "Дополнительные видовые особенности зависят от вида растения"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Plant.description",
+    "ID": "Trait rankup instead of mutation point every 4th level",
+    "English": "Trait rankup instead of mutation point every 4th level",
+    "Russian": "На каждом четвёртом уровне вместо очка мутации повышается ранг видовой особенности"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Plant.description",
+    "ID": "Moderate starting attributes",
+    "English": "Moderate starting attributes",
+    "Russian": "Средние начальные характеристики"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Plant.description",
+    "ID": "Slanted attribute progression based on plant stock",
+    "English": "Slanted attribute progression based on plant stock",
+    "Russian": "Рост характеристик зависит от вида растения"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Plant.description",
+    "ID": "Puts out new limb growth every 6 levels",
+    "English": "Puts out new limb growth every 6 levels",
+    "Russian": "Каждые 6 уровней отрастает новая конечность"
+  },
+  {
+    "Context": "genotypeCategory.Mutated Plant.description",
+    "ID": "Bonus reputation with species faction and Consortium of Phyta",
+    "English": "Bonus reputation with species faction and Consortium of Phyta",
+    "Russian": "Бонус к репутации у фракции своего вида и Консорциума Фиты"
+  },
+  {
+    "Context": "subtype.Arconaut.extrainfo",
+    "ID": "Starts with random junk and artifacts",
+    "English": "Starts with random junk and artifacts",
+    "Russian": "Начинает со случайного мусора и артефактов"
+  },
+  {
+    "Context": "subtype.Nomad.extrainfo",
+    "ID": "Starts with a {{B|recycling suit}}",
+    "English": "Starts with a {{B|recycling suit}}",
+    "Russian": "Начинает с {{B|костюмом для переработки}}"
+  },
+  {
+    "Context": "subtype.Tinker.extrainfo",
+    "ID": "Begins with a number of random artifacts and scrap",
+    "English": "Begins with a number of random artifacts and scrap",
+    "Russian": "Начинает с несколькими случайными артефактами и ломом"
+  },
+  {
+    "Context": "subtype.Water Merchant.extrainfo",
+    "ID": "Allowed entrance to many settlements for purposes of trade",
+    "English": "Allowed entrance to many settlements for purposes of trade",
+    "Russian": "Разрешен вход во многие поселения в целях торговли"
+  },
+  {
+    "Context": "subtype.Water Merchant.extrainfo",
+    "ID": "Starts with trade goods",
+    "English": "Starts with trade goods",
+    "Russian": "Начинает с товарами для торговли"
+  },
+  {
+    "Context": "subtype.Watervine Farmer.extrainfo",
+    "ID": "Starts with random cooking ingredients",
+    "English": "Starts with random cooking ingredients",
+    "Russian": "Начинается со случайных кулинарных ингредиентов"
+  },
+  {
+    "Context": "subtype.Escaped Pet.extrainfo",
+    "ID": "+1 Attribute Point",
+    "English": "+1 Attribute Point",
+    "Russian": "+1 очко характеристик"
+  },
+  {
+    "Context": "subtype.Escaped Pet.extrainfo",
+    "ID": "Starts with random junk",
+    "English": "Starts with random junk",
+    "Russian": "В начале игры есть случайный хлам"
+  },
+  {
+    "Context": "subtype.Wild Animal.extrainfo",
+    "ID": "+2 Attribute Points",
+    "English": "+2 Attribute Points",
+    "Russian": "+2 очка характеристик"
+  },
+  {
+    "Context": "subtype.Wild Animal.extrainfo",
+    "ID": "+1 Mutation Point",
+    "English": "+1 Mutation Point",
+    "Russian": "+1 очко мутации"
+  },
+  {
+    "Context": "subtype.Wild Animal.extrainfo",
+    "ID": "+100 Skill Points",
+    "English": "+100 Skill Points",
+    "Russian": "+100 очков навыков"
+  },
+  {
+    "Context": "subtype.Wild Animal.extrainfo",
+    "ID": "Must start in the wilds",
+    "English": "Must start in the wilds",
+    "Russian": "Начать игру можно только в глуши"
+  },
+  {
+    "Context": "subtype.Escaped Houseplant.extrainfo",
+    "ID": "+1 Attribute Point",
+    "English": "+1 Attribute Point",
+    "Russian": "+1 очко характеристик"
+  },
+  {
+    "Context": "subtype.Escaped Houseplant.extrainfo",
+    "ID": "Starts with random junk",
+    "English": "Starts with random junk",
+    "Russian": "В начале игры есть случайный хлам"
+  },
+  {
+    "Context": "subtype.Wild Plant.extrainfo",
+    "ID": "+2 Attribute Points",
+    "English": "+2 Attribute Points",
+    "Russian": "+2 очка характеристик"
+  },
+  {
+    "Context": "subtype.Wild Plant.extrainfo",
+    "ID": "+1 Mutation Point",
+    "English": "+1 Mutation Point",
+    "Russian": "+1 очко мутации"
+  },
+  {
+    "Context": "subtype.Wild Plant.extrainfo",
+    "ID": "+100 Skill Points",
+    "English": "+100 Skill Points",
+    "Russian": "+100 очков навыков"
+  },
+  {
+    "Context": "subtype.Wild Plant.extrainfo",
+    "ID": "Must start in the wilds",
+    "English": "Must start in the wilds",
+    "Russian": "Начать игру можно только в глуши"
+  },
+  {
+    "Context": "subtype.Man of Kelp.extrainfo",
+    "ID": "Algae colony symbiote occupies back",
+    "English": "Algae colony symbiote occupies back",
+    "Russian": "Водоросли-симбионты занимают слот спины"
+  },
+  {
+    "Context": "subtype.Man of Kelp.extrainfo",
+    "ID": "Algae colony can puff sea breath and absorb melee attacks",
+    "English": "Algae colony can puff sea breath and absorb melee attacks",
+    "Russian": "Колония водорослей выпускает морское дыхание и поглощает удары в ближнем бою"
+  },
+  {
+    "Context": "genotype.Mutated Human.extrainfo",
+    "ID": "Mutations + 12 mutation points",
+    "English": "Mutations + 12 mutation points",
+    "Russian": "Мутации и 12 очков мутации"
+  },
+  {
+    "Context": "genotype.Mutated Human.extrainfo",
+    "ID": "Moderate starting attributes",
+    "English": "Moderate starting attributes",
+    "Russian": "Средние начальные характеристики"
+  },
+  {
+    "Context": "genotype.Mutated Human.extrainfo",
+    "ID": "Balanced attribute progression",
+    "English": "Balanced attribute progression",
+    "Russian": "Характеристики растут равномерно"
+  },
+  {
+    "Context": "genotype.Mutated Human.extrainfo",
+    "ID": "Hands make it easy to wield guns",
+    "English": "Hands make it easy to wield guns",
+    "Russian": "Руки позволяют без труда обращаться с огнестрельным оружием"
+  },
+  {
+    "Context": "genotype.Mutated Human.extrainfo",
+    "ID": "-600 reputation with {{C|the Putus Templar}}",
+    "English": "-600 reputation with {{C|the Putus Templar}}",
+    "Russian": "-600 репутации с {{C|тамплиерами Путуса}}"
+  },
+  {
+    "Context": "genotype.True Kin.extrainfo",
+    "ID": "High starting attributes",
+    "English": "High starting attributes",
+    "Russian": "Высокие начальные характеристики"
+  },
+  {
+    "Context": "genotype.True Kin.extrainfo",
+    "ID": "Balanced attribute progression",
+    "English": "Balanced attribute progression",
+    "Russian": "Характеристики растут равномерно"
+  },
+  {
+    "Context": "genotype.True Kin.extrainfo",
+    "ID": "Hands make it easy to wield guns",
+    "English": "Hands make it easy to wield guns",
+    "Russian": "Руки позволяют без труда обращаться с огнестрельным оружием"
+  },
+  {
+    "Context": "genotype.True Kin.extrainfo",
+    "ID": "Access to cybernetics",
+    "English": "Access to cybernetics",
+    "Russian": "Доступ к кибернетике"
+  },
+  {
+    "Context": "genotype.True Kin.extrainfo",
+    "ID": "{{C|20}} bonus skill points each level",
+    "English": "{{C|20}} bonus skill points each level",
+    "Russian": "{{C|20}} дополнительных очков навыков за каждый уровень"
+  },
+  {
+    "Context": "genotype.True Kin.extrainfo",
+    "ID": "Bonus resistances based on arcology of origin",
+    "English": "Bonus resistances based on arcology of origin",
+    "Russian": "Бонусные сопротивления в зависимости от аркологии происхождения"
+  },
+  {
+    "Context": "genotype.True Kin.extrainfo",
+    "ID": "May rebuke robots",
+    "English": "May rebuke robots",
+    "Russian": "Может подчинять роботов"
+  },
+  {
+    "Context": "genotype.Mutated Ape.extrainfo",
+    "ID": "Species trait: Broad Fists rank 2 with fast progression.",
+    "English": "Species trait: Broad Fists rank 2 with fast progression.",
+    "Russian": "Видовая особенность «Широкие кулаки»: начальный ранг 2, быстрый рост."
+  },
+  {
+    "Context": "genotype.Mutated Ape.extrainfo",
+    "ID": "10 mutation points",
+    "English": "10 mutation points",
+    "Russian": "10 очков мутации"
+  },
+  {
+    "Context": "genotype.Mutated Ape.extrainfo",
+    "ID": "+2 Strength",
+    "English": "+2 Strength",
+    "Russian": "+2 Сила"
+  },
+  {
+    "Context": "genotype.Mutated Ape.extrainfo",
+    "ID": "Strength-tilted attribute progression.",
+    "English": "Strength-tilted attribute progression.",
+    "Russian": "Сила растёт быстрее других характеристик."
+  },
+  {
+    "Context": "genotype.Mutated Ape.extrainfo",
+    "ID": "Can taunt enemies into melee.",
+    "English": "Can taunt enemies into melee.",
+    "Russian": "Может спровоцировать врагов на ближний бой."
+  },
+  {
+    "Context": "genotype.Mutated Ape.extrainfo",
+    "ID": "+15 hitpoints",
+    "English": "+15 hitpoints",
+    "Russian": "+15 к запасу здоровья"
+  },
+  {
+    "Context": "genotype.Mutated Bear.extrainfo",
+    "ID": "Species trait: Broad Paws rank 2 with fast progression.",
+    "English": "Species trait: Broad Paws rank 2 with fast progression.",
+    "Russian": "Видовая особенность «Широкие лапы»: начальный ранг 2, быстрый рост."
+  },
+  {
+    "Context": "genotype.Mutated Bear.extrainfo",
+    "ID": "Species trait: Muzzle rank 2 with medium progression.",
+    "English": "Species trait: Muzzle rank 2 with medium progression.",
+    "Russian": "Видовая особенность «Морда»: начальный ранг 2, средний темп роста."
+  },
+  {
+    "Context": "genotype.Mutated Bear.extrainfo",
+    "ID": "Species traits: Tail, Night Vision, and Thick Fur.",
+    "English": "Species traits: Tail, Night Vision, and Thick Fur.",
+    "Russian": "Видовые особенности: хвост, ночное зрение и густой мех."
+  },
+  {
+    "Context": "genotype.Mutated Bear.extrainfo",
+    "ID": "6 mutation points",
+    "English": "6 mutation points",
+    "Russian": "6 очков мутации"
+  },
+  {
+    "Context": "genotype.Mutated Bear.extrainfo",
+    "ID": "+2 Strength",
+    "English": "+2 Strength",
+    "Russian": "+2 Сила"
+  },
+  {
+    "Context": "genotype.Mutated Bear.extrainfo",
+    "ID": "+1 Toughness",
+    "English": "+1 Toughness",
+    "Russian": "+1 Выносливость"
+  },
+  {
+    "Context": "genotype.Mutated Bear.extrainfo",
+    "ID": "Strength-tilted attribute progression.",
+    "English": "Strength-tilted attribute progression.",
+    "Russian": "Сила растёт быстрее других характеристик."
+  },
+  {
+    "Context": "genotype.Mutated Bear.extrainfo",
+    "ID": "+1 AV",
+    "English": "+1 AV",
+    "Russian": "+1 БРН"
+  },
+  {
+    "Context": "genotype.Mutated Bear.extrainfo",
+    "ID": "+20 hitpoints",
+    "English": "+20 hitpoints",
+    "Russian": "+20 к запасу здоровья"
+  },
+  {
+    "Context": "genotype.Mutated Bird.extrainfo",
+    "ID": "Species trait: Wings rank 6 with medium progression.",
+    "English": "Species trait: Wings rank 6 with medium progression.",
+    "Russian": "Видовая особенность «Крылья»: начальный ранг 6, средний темп роста."
+  },
+  {
+    "Context": "genotype.Mutated Bird.extrainfo",
+    "ID": "Species trait: Talons with fast progression.",
+    "English": "Species trait: Talons with fast progression.",
+    "Russian": "Видовая особенность «Хищные когти» быстро повышает ранг."
+  },
+  {
+    "Context": "genotype.Mutated Bird.extrainfo",
+    "ID": "Species trait: Beak with fast progression.",
+    "English": "Species trait: Beak with fast progression.",
+    "Russian": "Видовая особенность «Клюв» быстро повышает ранг."
+  },
+  {
+    "Context": "genotype.Mutated Bird.extrainfo",
+    "ID": "Species trait: Tail with medium progression.",
+    "English": "Species trait: Tail with medium progression.",
+    "Russian": "Видовая особенность «Хвост» повышает ранг в среднем темпе."
+  },
+  {
+    "Context": "genotype.Mutated Bird.extrainfo",
+    "ID": "Species trait: Night Vision.",
+    "English": "Species trait: Night Vision.",
+    "Russian": "Видовая особенность: ночное зрение."
+  },
+  {
+    "Context": "genotype.Mutated Bird.extrainfo",
+    "ID": "10 mutation points",
+    "English": "10 mutation points",
+    "Russian": "10 очков мутации"
+  },
+  {
+    "Context": "genotype.Mutated Bird.extrainfo",
+    "ID": "Ego-tilted attribute progression.",
+    "English": "Ego-tilted attribute progression.",
+    "Russian": "Эго растёт быстрее других характеристик."
+  },
+  {
+    "Context": "genotype.Mutated Bird.extrainfo",
+    "ID": "Starts knowing ten pieces of gossip.",
+    "English": "Starts knowing ten pieces of gossip.",
+    "Russian": "С самого начала знает десять слухов."
+  },
+  {
+    "Context": "genotype.Mutated Bush.extrainfo",
+    "ID": "Species trait: Photosynthesis rank 2 with slow progression.",
+    "English": "Species trait: Photosynthesis rank 2 with slow progression.",
+    "Russian": "Видовая особенность «Фотосинтез»: начальный ранг 2, медленный рост."
+  },
+  {
+    "Context": "genotype.Mutated Bush.extrainfo",
+    "ID": "Species trait: Regeneration with slow progression.",
+    "English": "Species trait: Regeneration with slow progression.",
+    "Russian": "Видовая особенность «Регенерация» медленно повышает ранг."
+  },
+  {
+    "Context": "genotype.Mutated Bush.extrainfo",
+    "ID": "Balanced attribute progression.",
+    "English": "Balanced attribute progression.",
+    "Russian": "Характеристики растут равномерно."
+  },
+  {
+    "Context": "genotype.Mutated Bush.extrainfo",
+    "ID": "Can trim self to look like other factions.",
+    "English": "Can trim self to look like other factions.",
+    "Russian": "Может подстричься так, чтобы сойти за представителя другой фракции."
+  },
+  {
+    "Context": "genotype.Mutated Bush.extrainfo",
+    "ID": "Can pass turns to disengage from hostile creatures who lose line of sight.",
+    "English": "Can pass turns to disengage from hostile creatures who lose line of sight.",
+    "Russian": "Может пропускать ходы, чтобы выйти из боя с врагами, потерявшими его из виду."
+  },
+  {
+    "Context": "genotype.Mutated Cat.extrainfo",
+    "ID": "Species trait: Claws rank 2 with fast progression.",
+    "English": "Species trait: Claws rank 2 with fast progression.",
+    "Russian": "Видовая особенность «Когти»: начальный ранг 2, быстрый рост."
+  },
+  {
+    "Context": "genotype.Mutated Cat.extrainfo",
+    "ID": "Species trait: Muzzle with fast progression.",
+    "English": "Species trait: Muzzle with fast progression.",
+    "Russian": "Видовая особенность «Морда» быстро повышает ранг."
+  },
+  {
+    "Context": "genotype.Mutated Cat.extrainfo",
+    "ID": "Species trait: Tail rank 2 with fast progression.",
+    "English": "Species trait: Tail rank 2 with fast progression.",
+    "Russian": "Видовая особенность «Хвост»: начальный ранг 2, быстрый рост."
+  },
+  {
+    "Context": "genotype.Mutated Cat.extrainfo",
+    "ID": "Species traits: Night Vision, Thick Fur, and Carnivorous.",
+    "English": "Species traits: Night Vision, Thick Fur, and Carnivorous.",
+    "Russian": "Видовые особенности: ночное зрение, густой мех и плотоядность."
+  },
+  {
+    "Context": "genotype.Mutated Cat.extrainfo",
+    "ID": "8 mutation points",
+    "English": "8 mutation points",
+    "Russian": "8 очков мутации"
+  },
+  {
+    "Context": "genotype.Mutated Cat.extrainfo",
+    "ID": "+2 Agility",
+    "English": "+2 Agility",
+    "Russian": "+2 Ловкость"
+  },
+  {
+    "Context": "genotype.Mutated Cat.extrainfo",
+    "ID": "Agility-tilted attribute progression.",
+    "English": "Agility-tilted attribute progression.",
+    "Russian": "Ловкость растёт быстрее других характеристик."
+  },
+  {
+    "Context": "genotype.Mutated Cat.extrainfo",
+    "ID": "Can pounce over creatures and attack on landing.",
+    "English": "Can pounce over creatures and attack on landing.",
+    "Russian": "Может перепрыгнуть через существо и атаковать при приземлении."
+  },
+  {
+    "Context": "genotype.Mutated Chameleon.extrainfo",
+    "ID": "Species trait: Tail rank 3 with fast progression.",
+    "English": "Species trait: Tail rank 3 with fast progression.",
+    "Russian": "Видовая особенность «Хвост»: начальный ранг 3, быстрый рост."
+  },
+  {
+    "Context": "genotype.Mutated Chameleon.extrainfo",
+    "ID": "Species trait: Sticky Tongue with medium progression.",
+    "English": "Species trait: Sticky Tongue with medium progression.",
+    "Russian": "Видовая особенность «Липкий язык» повышает ранг в среднем темпе."
+  },
+  {
+    "Context": "genotype.Mutated Chameleon.extrainfo",
+    "ID": "Species trait: Rostrum with medium progression.",
+    "English": "Species trait: Rostrum with medium progression.",
+    "Russian": "Видовая особенность «Рострум» повышает ранг в среднем темпе."
+  },
+  {
+    "Context": "genotype.Mutated Chameleon.extrainfo",
+    "ID": "Species trait: Night Vision.",
+    "English": "Species trait: Night Vision.",
+    "Russian": "Видовая особенность: ночное зрение."
+  },
+  {
+    "Context": "genotype.Mutated Chameleon.extrainfo",
+    "ID": "8 mutation points",
+    "English": "8 mutation points",
+    "Russian": "8 очков мутации"
+  },
+  {
+    "Context": "genotype.Mutated Chameleon.extrainfo",
+    "ID": "Balanced attribute progression.",
+    "English": "Balanced attribute progression.",
+    "Russian": "Характеристики растут равномерно."
+  },
+  {
+    "Context": "genotype.Mutated Chameleon.extrainfo",
+    "ID": "Can camouflage to avoid detection by hostile creatures.",
+    "English": "Can camouflage to avoid detection by hostile creatures.",
+    "Russian": "Может маскироваться, чтобы враждебные существа её не заметили."
+  },
+  {
+    "Context": "genotype.Mutated Crab.extrainfo",
+    "ID": "Species trait: Giant Claw with fast progression.",
+    "English": "Species trait: Giant Claw with fast progression.",
+    "Russian": "Видовая особенность «Огромная клешня» быстро повышает ранг."
+  },
+  {
+    "Context": "genotype.Mutated Crab.extrainfo",
+    "ID": "Species trait: Carapace with medium progression.",
+    "English": "Species trait: Carapace with medium progression.",
+    "Russian": "Видовая особенность «Панцирь» повышает ранг в среднем темпе."
+  },
+  {
+    "Context": "genotype.Mutated Crab.extrainfo",
+    "ID": "Species trait: Night Vision.",
+    "English": "Species trait: Night Vision.",
+    "Russian": "Видовая особенность: ночное зрение."
+  },
+  {
+    "Context": "genotype.Mutated Crab.extrainfo",
+    "ID": "6 mutation points",
+    "English": "6 mutation points",
+    "Russian": "6 очков мутации"
+  },
+  {
+    "Context": "genotype.Mutated Crab.extrainfo",
+    "ID": "Balanced attribute progression.",
+    "English": "Balanced attribute progression.",
+    "Russian": "Характеристики растут равномерно."
+  },
+  {
+    "Context": "genotype.Mutated Crab.extrainfo",
+    "ID": "Has many limbs.",
+    "English": "Has many limbs.",
+    "Russian": "Обладает множеством конечностей."
+  },
+  {
+    "Context": "genotype.Mutated Crab.extrainfo",
+    "ID": "Can rifle through trash for a chance at a random item.",
+    "English": "Can rifle through trash for a chance at a random item.",
+    "Russian": "Может рыться в мусоре и иногда находить случайный предмет."
+  },
+  {
+    "Context": "genotype.Mutated Dog.extrainfo",
+    "ID": "Species trait: Muzzle rank 2 with fast progression.",
+    "English": "Species trait: Muzzle rank 2 with fast progression.",
+    "Russian": "Видовая особенность «Морда»: начальный ранг 2, быстрый рост."
+  },
+  {
+    "Context": "genotype.Mutated Dog.extrainfo",
+    "ID": "Species trait: Tail rank 2 with fast progression.",
+    "English": "Species trait: Tail rank 2 with fast progression.",
+    "Russian": "Видовая особенность «Хвост»: начальный ранг 2, быстрый рост."
+  },
+  {
+    "Context": "genotype.Mutated Dog.extrainfo",
+    "ID": "Species traits: Night Vision and Thick Fur.",
+    "English": "Species traits: Night Vision and Thick Fur.",
+    "Russian": "Видовые особенности: ночное зрение и густой мех."
+  },
+  {
+    "Context": "genotype.Mutated Dog.extrainfo",
+    "ID": "10 mutation points",
+    "English": "10 mutation points",
+    "Russian": "10 очков мутации"
+  },
+  {
+    "Context": "genotype.Mutated Dog.extrainfo",
+    "ID": "+1 Agility",
+    "English": "+1 Agility",
+    "Russian": "+1 к ловкости"
+  },
+  {
+    "Context": "genotype.Mutated Dog.extrainfo",
+    "ID": "Balanced attribute progression.",
+    "English": "Balanced attribute progression.",
+    "Russian": "Характеристики растут равномерно."
+  },
+  {
+    "Context": "genotype.Mutated Dog.extrainfo",
+    "ID": "May growl to subdue another dog or snapjaw into joining your party. Can subdue an extra canine every 5 levels.",
+    "English": "May growl to subdue another dog or snapjaw into joining your party. Can subdue an extra canine every 5 levels.",
+    "Russian": "Рычанием может подчинить собаку или щелкуна и взять в свой отряд. Каждые 5 уровней можно подчинить ещё одного представителя псовых."
+  },
+  {
+    "Context": "genotype.Mutated Dog.extrainfo",
+    "ID": "+10 movespeed",
+    "English": "+10 movespeed",
+    "Russian": "+10 к скорости перемещения"
+  },
+  {
+    "Context": "genotype.Mutated Equine.extrainfo",
+    "ID": "Species trait: Hooves rank 2 with fast progression.",
+    "English": "Species trait: Hooves rank 2 with fast progression.",
+    "Russian": "Видовая особенность «Копыта»: начальный ранг 2, быстрый рост."
+  },
+  {
+    "Context": "genotype.Mutated Equine.extrainfo",
+    "ID": "Species trait: Muzzle with fast progression.",
+    "English": "Species trait: Muzzle with fast progression.",
+    "Russian": "Видовая особенность «Морда» быстро повышает ранг."
+  },
+  {
+    "Context": "genotype.Mutated Equine.extrainfo",
+    "ID": "Species trait: Tail with medium progression.",
+    "English": "Species trait: Tail with medium progression.",
+    "Russian": "Видовая особенность «Хвост» повышает ранг в среднем темпе."
+  },
+  {
+    "Context": "genotype.Mutated Equine.extrainfo",
+    "ID": "6 mutation points",
+    "English": "6 mutation points",
+    "Russian": "6 очков мутации"
+  },
+  {
+    "Context": "genotype.Mutated Equine.extrainfo",
+    "ID": "+1 Strength",
+    "English": "+1 Strength",
+    "Russian": "+1 к силе"
+  },
+  {
+    "Context": "genotype.Mutated Equine.extrainfo",
+    "ID": "Balanced attribute progression.",
+    "English": "Balanced attribute progression.",
+    "Russian": "Характеристики растут равномерно."
+  },
+  {
+    "Context": "genotype.Mutated Equine.extrainfo",
+    "ID": "Can deliver a powerful kick.",
+    "English": "Can deliver a powerful kick.",
+    "Russian": "Может нанести мощный удар копытом."
+  },
+  {
+    "Context": "genotype.Mutated Equine.extrainfo",
+    "ID": "Can shove enemies aside while sprinting.",
+    "English": "Can shove enemies aside while sprinting.",
+    "Russian": "Во время спринта может расталкивать врагов."
+  },
+  {
+    "Context": "genotype.Mutated Equine.extrainfo",
+    "ID": "+20 move speed",
+    "English": "+20 move speed",
+    "Russian": "+20 скорости передвижения"
+  },
+  {
+    "Context": "genotype.Mutated Flower.extrainfo",
+    "ID": "Species trait: Intoxicating Fragrance with medium progression.",
+    "English": "Species trait: Intoxicating Fragrance with medium progression.",
+    "Russian": "Видовая особенность «Дурманящий аромат» повышает ранг в среднем темпе."
+  },
+  {
+    "Context": "genotype.Mutated Flower.extrainfo",
+    "ID": "Species trait: Photosynthesis rank 2 with slow progression.",
+    "English": "Species trait: Photosynthesis rank 2 with slow progression.",
+    "Russian": "Видовая особенность «Фотосинтез»: начальный ранг 2, медленный рост."
+  },
+  {
+    "Context": "genotype.Mutated Flower.extrainfo",
+    "ID": "Species trait: Regeneration with slow progression.",
+    "English": "Species trait: Regeneration with slow progression.",
+    "Russian": "Видовая особенность «Регенерация» медленно повышает ранг."
+  },
+  {
+    "Context": "genotype.Mutated Flower.extrainfo",
+    "ID": "+2 Ego",
+    "English": "+2 Ego",
+    "Russian": "+2 Эго"
+  },
+  {
+    "Context": "genotype.Mutated Flower.extrainfo",
+    "ID": "Extreme Ego-tilted attribute progression with Strength regression.",
+    "English": "Extreme Ego-tilted attribute progression with Strength regression.",
+    "Russian": "Эго растёт намного быстрее других характеристик, а сила снижается."
+  },
+  {
+    "Context": "genotype.Mutated Frog.extrainfo",
+    "ID": "Species trait: Sticky Tongue rank 4 with fast progression.",
+    "English": "Species trait: Sticky Tongue rank 4 with fast progression.",
+    "Russian": "Видовая особенность «Липкий язык»: начальный ранг 4, быстрый рост."
+  },
+  {
+    "Context": "genotype.Mutated Frog.extrainfo",
+    "ID": "Species trait: Snout with medium progression.",
+    "English": "Species trait: Snout with medium progression.",
+    "Russian": "Видовая особенность «Рыло» повышает ранг в среднем темпе."
+  },
+  {
+    "Context": "genotype.Mutated Frog.extrainfo",
+    "ID": "Species trait: Night Vision.",
+    "English": "Species trait: Night Vision.",
+    "Russian": "Видовая особенность: ночное зрение."
+  },
+  {
+    "Context": "genotype.Mutated Frog.extrainfo",
+    "ID": "Species defect: Amphibious.",
+    "English": "Species defect: Amphibious.",
+    "Russian": "Видовой недостаток: земноводность."
+  },
+  {
+    "Context": "genotype.Mutated Frog.extrainfo",
+    "ID": "12 mutation points",
+    "English": "12 mutation points",
+    "Russian": "12 очков мутации"
+  },
+  {
+    "Context": "genotype.Mutated Frog.extrainfo",
+    "ID": "Balanced attribute progression.",
+    "English": "Balanced attribute progression.",
+    "Russian": "Характеристики растут равномерно."
+  },
+  {
+    "Context": "genotype.Mutated Frog.extrainfo",
+    "ID": "Greatly reduced Jump cooldown and can jump over creatures.",
+    "English": "Greatly reduced Jump cooldown and can jump over creatures.",
+    "Russian": "Прыжок восстанавливается гораздо быстрее и позволяет перепрыгивать через существ."
+  },
+  {
+    "Context": "genotype.Mutated Frog.extrainfo",
+    "ID": "+2 Jump range and additional +1 every 8 levels.",
+    "English": "+2 Jump range and additional +1 every 8 levels.",
+    "Russian": "+2 к дальности прыжка и ещё +1 каждые 8 уровней."
+  },
+  {
+    "Context": "genotype.Mutated Tree.extrainfo",
+    "ID": "Species trait: Thick Bark with medium progression.",
+    "English": "Species trait: Thick Bark with medium progression.",
+    "Russian": "Видовая особенность «Толстая кора» повышает ранг в среднем темпе."
+  },
+  {
+    "Context": "genotype.Mutated Tree.extrainfo",
+    "ID": "Species trait: Photosynthesis rank 2 with slow progression.",
+    "English": "Species trait: Photosynthesis rank 2 with slow progression.",
+    "Russian": "Видовая особенность «Фотосинтез»: начальный ранг 2, медленный рост."
+  },
+  {
+    "Context": "genotype.Mutated Tree.extrainfo",
+    "ID": "Species trait: Regeneration with slow progression.",
+    "English": "Species trait: Regeneration with slow progression.",
+    "Russian": "Видовая особенность «Регенерация» медленно повышает ранг."
+  },
+  {
+    "Context": "genotype.Mutated Tree.extrainfo",
+    "ID": "+2 Toughness",
+    "English": "+2 Toughness",
+    "Russian": "+2 Выносливость"
+  },
+  {
+    "Context": "genotype.Mutated Tree.extrainfo",
+    "ID": "+1 Strength",
+    "English": "+1 Strength",
+    "Russian": "+1 к силе"
+  },
+  {
+    "Context": "genotype.Mutated Tree.extrainfo",
+    "ID": "Strength and Toughness-tilted attribute progression.",
+    "English": "Strength and Toughness-tilted attribute progression.",
+    "Russian": "Сила и стойкость растут быстрее других характеристик."
+  },
+  {
+    "Context": "genotype.Mutated Tree.extrainfo",
+    "ID": "+50 hitpoints and an additional +5 per level",
+    "English": "+50 hitpoints and an additional +5 per level",
+    "Russian": "+50 к запасу здоровья и ещё +5 за каждый уровень"
+  },
+  {
+    "Context": "genotype.Mutated Tree.extrainfo",
+    "ID": "-30 movespeed",
+    "English": "-30 movespeed",
+    "Russian": "−30 к скорости передвижения"
+  },
+  {
+    "Context": "genotype.Mutated Vine.extrainfo",
+    "ID": "Species trait: Photosynthesis rank 2 with slow progression.",
+    "English": "Species trait: Photosynthesis rank 2 with slow progression.",
+    "Russian": "Видовая особенность «Фотосинтез»: начальный ранг 2, медленный рост."
+  },
+  {
+    "Context": "genotype.Mutated Vine.extrainfo",
+    "ID": "Species trait: Regeneration with slow progression.",
+    "English": "Species trait: Regeneration with slow progression.",
+    "Russian": "Видовая особенность «Регенерация» медленно повышает ранг."
+  },
+  {
+    "Context": "genotype.Mutated Vine.extrainfo",
+    "ID": "+1 Agility",
+    "English": "+1 Agility",
+    "Russian": "+1 к ловкости"
+  },
+  {
+    "Context": "genotype.Mutated Vine.extrainfo",
+    "ID": "Agility-tilted attribute progression.",
+    "English": "Agility-tilted attribute progression.",
+    "Russian": "Ловкость растёт быстрее других характеристик."
+  },
+  {
+    "Context": "genotype.Mutated Vine.extrainfo",
+    "ID": "Can walk on walls as long as they remain adjacent to at least one open space.",
+    "English": "Can walk on walls as long as they remain adjacent to at least one open space.",
+    "Russian": "Может передвигаться по стене, пока рядом остаётся хотя бы одна свободная клетка."
+  },
+  {
+    "Context": "genotype.Mutated Vine.extrainfo",
+    "ID": "100 base movespeed when wallwalking",
+    "English": "100 base movespeed when wallwalking",
+    "Russian": "Базовая скорость передвижения по стенам: 100"
+  },
+  {
+    "Context": "Growl Target Picker Title",
+    "ID": "Growl",
+    "English": "Growl",
+    "Russian": "Рычание"
+  },
+  {
+    "Context": "GasBagsPuffAbility",
+    "ID": "Puff",
+    "English": "Puff",
+    "Russian": "Выброс газа"
+  },
+  {
+    "Context": "IntoxicatingFragrance ability name",
+    "ID": "Emit Fragrance",
+    "English": "Emit Fragrance",
+    "Russian": "Источать аромат"
+  },
+  {
+    "Context": "SeedSpitter Mode Spray",
+    "ID": "spray",
+    "English": "spray",
+    "Russian": "дробь"
+  },
+  {
+    "Context": "Acrobatics Pounce Play Ability",
+    "ID": "Play Pounce",
+    "English": "Play Pounce",
+    "Russian": "Игривый прыжок"
+  },
+  {
+    "Context": "LongReach Ability Name",
+    "ID": "Long Reach",
+    "English": "Long Reach",
+    "Russian": "Дальний выпад"
+  },
+  {
+    "Context": "Spear Impale Ability Name",
+    "ID": "Impale",
+    "English": "Impale",
+    "Russian": "Пронзание"
+  },
+  {
+    "Context": "Spear Impale Particle Text",
+    "ID": "{{R|*impaled*}}",
+    "English": "{{R|*impaled*}}",
+    "Russian": "{{R|*пронзание*}}"
+  }
+]

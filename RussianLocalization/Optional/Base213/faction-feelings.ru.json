@@ -1,0 +1,32 @@
+[
+  {
+    "Id": "despise",
+    "Plural": " despise you. Even docile ones will attack you.",
+    "Singular": " despises you. Even docile members will attack you.",
+    "Russian": "{name}: презрение к вам. Даже мирные представители будут вас атаковать."
+  },
+  {
+    "Id": "dislike",
+    "Plural": " dislike you, but docile ones won't attack you.",
+    "Singular": " dislikes you, but docile members won't attack you.",
+    "Russian": "{name}: неприязнь к вам. Мирные представители не станут вас атаковать."
+  },
+  {
+    "Id": "favor",
+    "Plural": " favor you. Aggressive ones won't attack you.",
+    "Singular": " favors you. Aggressive members won't attack you.",
+    "Russian": "{name}: благосклонность к вам. Агрессивные представители не станут вас атаковать."
+  },
+  {
+    "Id": "revere",
+    "Plural": " revere you and consider you one of their own.",
+    "Singular": " reveres you and considers you one of their own.",
+    "Russian": "{name}: почтение к вам. Вас считают одним из своих."
+  },
+  {
+    "Id": "neutral",
+    "Plural": " don't care about you, but aggressive ones will attack you.",
+    "Singular": " doesn't care about you, but aggressive members will attack you.",
+    "Russian": "{name}: безразличие к вам. Агрессивные представители будут вас атаковать."
+  }
+]

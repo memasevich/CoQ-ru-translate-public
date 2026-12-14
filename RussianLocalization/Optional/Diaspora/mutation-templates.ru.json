@@ -1,0 +1,1518 @@
+[
+  {
+    "TemplateID": "Mutation.Muzzle.Description",
+    "MutationType": "XRL.World.Parts.Mutation.Muzzle",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "Your face bears a muzzle.",
+        "Russian": "У вас вытянутая звериная морда."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Muzzle.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.Muzzle",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "StatLineNode",
+        "Name": "Damage",
+        "Unit": "",
+        "Filters": [],
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "RussianLabel": "Урон за пробитие"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Broad Paws.Description",
+    "MutationType": "XRL.World.Parts.Mutation.BroadPaws",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "Your paws are broad, clawed, and effective beaters.",
+        "Russian": "Ваши широкие когтистые лапы отлично подходят для сокрушительных ударов."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Can be switched to attack as a Cudgel or Short Blade.",
+        "Russian": "Можно переключаться между ударами как дубиной и ударами как коротким клинком."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Broad Paws.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.BroadPaws",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "StatLineNode",
+        "Name": "Damage",
+        "Unit": "",
+        "Filters": [],
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "RussianLabel": "Урон за пробитие"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Broad Fists.Description",
+    "MutationType": "XRL.World.Parts.Mutation.BroadFists",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "Your fists are broad and effective beaters.",
+        "Russian": "Ваши широкие кулаки отлично подходят для сокрушительных ударов."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Broad Fists.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.BroadFists",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "StatLineNode",
+        "Name": "Damage",
+        "Unit": "",
+        "Filters": [],
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "RussianLabel": "Урон за пробитие"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Giant Claw.Description",
+    "MutationType": "XRL.World.Parts.Mutation.GiantClaw",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You have a giant claw.",
+        "Russian": "У вас огромная клешня."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Can be switched to attack as an Axe or Cudgel.",
+        "Russian": "Можно переключаться между ударами как топором и ударами как дубиной."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Giant Claw.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.GiantClaw",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "StatLineNode",
+        "Name": "Damage",
+        "Unit": "",
+        "Filters": [],
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "RussianLabel": "Урон за пробитие"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Claws.Description",
+    "MutationType": "XRL.World.Parts.Mutation.SharpClaws",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "Your ",
+        "Russian": "Ваши "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "ClawsName",
+        "Unit": "",
+        "Filters": [],
+        "Words": {
+          "claws": "когти",
+          "pincers": "клешни"
+        }
+      },
+      {
+        "Kind": "TextNode",
+        "Text": " are sharp and effective dicers.",
+        "Russian": " остры и хорошо режут."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Claws.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.SharpClaws",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "StatLineNode",
+        "Name": "Damage",
+        "Unit": "",
+        "Filters": [],
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "RussianLabel": "Урон за пробитие"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Hooves.Description",
+    "MutationType": "XRL.World.Parts.Mutation.Hooves",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You have hooves.",
+        "Russian": "У вас есть копыта."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Hooves.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.Hooves",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "StatLineNode",
+        "Name": "Damage",
+        "Unit": "",
+        "Filters": [],
+        "DisplayName": "Damage increment",
+        "HideValue": null,
+        "RussianLabel": "Урон за пробитие"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Tail.Description",
+    "MutationType": "XRL.World.Parts.Mutation.Tail",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You have a dexterous tail.",
+        "Russian": "У вас подвижный хвост."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Tail.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.Tail",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "SwitchNode",
+        "Key": "Agility",
+        "IgnoreWhitespace": true,
+        "Cases": {
+          "0": []
+        },
+        "Default": [
+          {
+            "Kind": "StatNode",
+            "Name": "Agility",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Agility",
+            "Russian": " к Ловкости"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      },
+      {
+        "Kind": "SwitchNode",
+        "Key": "DV",
+        "IgnoreWhitespace": true,
+        "Cases": {
+          "0": []
+        },
+        "Default": [
+          {
+            "Kind": "StatNode",
+            "Name": "DV",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " DV",
+            "Russian": " к уклонению"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      },
+      {
+        "Kind": "SaveLineNode",
+        "Name": "MoveSave",
+        "Unit": "",
+        "Filters": [],
+        "HideValue": "0",
+        "SaveType": "Move"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Prehensile Tail.Description",
+    "MutationType": "XRL.World.Parts.Mutation.PrehensileTail",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You can manipulate objects with your tail.",
+        "Russian": "Вы можете брать и перемещать предметы хвостом."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Functions as a hand.",
+        "Russian": "Служит вам ещё одной рукой."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Grants one missile weapon slot.",
+        "Russian": "Добавляет одну ячейку для стрелкового оружия."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Prehensile Tail.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.PrehensileTail",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "StatNode",
+        "Name": "AttackChance",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "% chance for your prehensile tail to deliver an additional melee attack whenever you make a melee attack",
+        "Russian": "% — вероятность дополнительной атаки хватательным хвостом при каждой вашей атаке ближнего боя"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Teleport Others.Description",
+    "MutationType": "XRL.World.Parts.Mutation.TeleportOthers",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You teleport nearby creatures to random nearby locations.",
+        "Russian": "Вы телепортируете существ поблизости в случайные места неподалёку."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Teleport Others.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.TeleportOthers",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "Every creature and item within the radius around you is teleported to a random space within the radius.",
+        "Russian": "Все существа и предметы в области вокруг вас переносятся на случайные клетки в пределах той же области."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "StatLineNode",
+        "Name": "Radius",
+        "Unit": "",
+        "Filters": [],
+        "DisplayName": "Radius",
+        "HideValue": null,
+        "RussianLabel": "Радиус",
+        "Words": {
+          "whole map": "вся карта"
+        }
+      },
+      {
+        "Kind": "StatLineNode",
+        "Name": "Cooldown",
+        "Unit": "round",
+        "Filters": [],
+        "DisplayName": "Cooldown",
+        "HideValue": null,
+        "RussianLabel": "Перезарядка"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Cloning.Description",
+    "MutationType": "XRL.World.Parts.Mutation.SelfCloning",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You bud clones of yourself that follow you around.",
+        "Russian": "От вас отпочковываются клоны, которые следуют за вами."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Cloning.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.SelfCloning",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "SwitchNode",
+        "Key": "LevelMatch",
+        "IgnoreWhitespace": true,
+        "Cases": {
+          "raise": [
+            {
+              "Kind": "TextNode",
+              "Text": "{{rules|You bud one more permanent clone of yourself.}}",
+              "Russian": "{{rules|От вас отпочковывается ещё один постоянный клон.}}"
+            },
+            {
+              "Kind": "TextNode",
+              "Text": "\n",
+              "Russian": "\n"
+            }
+          ]
+        },
+        "Default": [
+          {
+            "Kind": "TextNode",
+            "Text": "You create a permanent clone of yourself whenever you rank up this mutation.",
+            "Russian": "Каждый раз, когда вы повышаете ранг этой мутации, появляется ваш постоянный клон."
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "Can only be ranked up once per level and cannot be rapidly advanced.",
+            "Russian": "Ранг можно повысить лишь один раз за уровень персонажа. Ускоренное развитие недоступно."
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Explosive Berries.Description",
+    "MutationType": "XRL.World.Parts.Mutation.ExplodingFruit",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You bear exploding fruit that you can toss at enemies or use to protect yourself.",
+        "Russian": "На вас растут взрывные плоды. Их можно бросать во врагов или использовать для защиты."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Explosive Berries.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.ExplodingFruit",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You grow exploding berries on your body that you can throw. They deal damage and knock your enemies back.",
+        "Russian": "На вашем теле растут взрывные ягоды. Брошенная ягода наносит урон и отбрасывает врагов."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Berry damage: ",
+        "Russian": "Урон ягод: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "FruitDamage",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Berry knockback force: ",
+        "Russian": "Сила отбрасывания ягод: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "FruitForce",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "You throw berries as if your Strength and Agility were each greater by ",
+        "Russian": "При броске ягод ваша Сила и Ловкость считаются выше на "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "ThrowBonus",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": ".",
+        "Russian": "."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Max number of berries: ",
+        "Russian": "Максимум ягод: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "MaxFruit",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Rate of berry growth: 1 per ",
+        "Russian": "Скорость роста ягод: 1 за "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "GrowthRounds",
+        "Unit": "round",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "When exposed, melee attacks made against you that hit have a ",
+        "Russian": "Если ягоды не спрятаны, попавшие по вам атаки ближнего боя с вероятностью "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "CrushChance",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "% chance to explode a berry, damaging creatures around you and knocking them back. You can hide your berries to prevent this chance.",
+        "Russian": "% взрывают ягоду, нанося урон существам вокруг и отбрасывая их. Чтобы избежать этого, ягоды можно спрятать."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Intoxicating Fragrance.Description",
+    "MutationType": "XRL.World.Parts.Mutation.IntoxicatingFragrance",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You produce an alluring fragrance that temporarily attracts nearby creatures to you.",
+        "Russian": "Вы источаете дурманящий аромат, который ненадолго привлекает к вам ближайших существ."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Intoxicating Fragrance.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.IntoxicatingFragrance",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "Affected creatures fight for you but cannot be traded with.",
+        "Russian": "Попавшие под действие аромата существа сражаются за вас, но торговать с ними нельзя."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Fragrance emits from you and travels further each round.",
+        "Russian": "Аромат исходит от вас и с каждым раундом распространяется всё дальше."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Duration: ",
+        "Russian": "Длительность (раунды): "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "Duration",
+        "Unit": "round",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Range: Radius ",
+        "Russian": "Радиус: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "Radius",
+        "Unit": "",
+        "Filters": [],
+        "Words": {
+          "whole map": "вся карта"
+        }
+      },
+      {
+        "Kind": "TextNode",
+        "Text": " around you",
+        "Russian": " вокруг вас"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Save difficulty: Willpower ",
+        "Russian": "Сложность спасброска по Силе воли: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "Save",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "StatLineNode",
+        "Name": "Cooldown",
+        "Unit": "round",
+        "Filters": [],
+        "DisplayName": "Cooldown",
+        "HideValue": null,
+        "RussianLabel": "Перезарядка"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Seed Spitter.Description",
+    "MutationType": "XRL.World.Parts.Mutation.SeedSpitter",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You spit compacted seed matter at your enemies.",
+        "Russian": "Вы обстреливаете врагов спрессованными семенами."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Seed Spitter.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.SeedSpitter",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You gain an additional missile weapon slot occupied by your seed spitter.",
+        "Russian": "У вас появляется дополнительная ячейка стрелкового оружия. Её занимает ваш семяплюй."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Seed spit can be set to 'spray' to shoot a spray of projectiles or 'slug' to shoot a single projectile at +2 penetration.",
+        "Russian": "У семяплюя есть режим «дробь», выпускающий россыпь снарядов, и режим «пуля», выпускающий один снаряд с +2 к пробитию."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "PV: ",
+        "Russian": "Пробитие: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "PV",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Seed damage: ",
+        "Russian": "Урон семян: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "SeedDamage",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Spray shot: ",
+        "Russian": "Семян в дробовом выстреле: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "SpraySeeds",
+        "Unit": "seed",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Slug damage: ",
+        "Russian": "Урон пули: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "SlugDamage",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Seed accrual rate: ",
+        "Russian": "Пополнение (семена / раунды): "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "SpraySeeds",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": " every ",
+        "Russian": " / "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "AccrualRounds",
+        "Unit": "round",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Maximum number of seeds: ",
+        "Russian": "Максимум семян: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "MaxSeeds",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Seed Spitter counts as a rifle.",
+        "Russian": "Семяплюй считается винтовкой."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Weapon accuracy: ",
+        "Russian": "Точность оружия: "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "Accuracy",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "If you fire no other missile weapons as you fire your seed spitter, your seeds get an additional +2 penetration.",
+        "Russian": "Если вместе с семяплюем вы не стреляете из другого дальнобойного оружия, семена получают ещё +2 к пробитию."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Thick Bark.Description",
+    "MutationType": "XRL.World.Parts.Mutation.ThickBark",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You are protected by thick bark.",
+        "Russian": "Вас защищает толстая кора."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Thick Bark.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.ThickBark",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "StatNode",
+        "Name": "AV",
+        "Unit": "",
+        "Filters": [
+          "signed"
+        ]
+      },
+      {
+        "Kind": "TextNode",
+        "Text": " AV",
+        "Russian": " ПБ"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "AcidResist",
+        "Unit": "",
+        "Filters": [
+          "signed"
+        ]
+      },
+      {
+        "Kind": "TextNode",
+        "Text": " Acid Resistance",
+        "Russian": " к сопротивлению кислоте"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "ElectricResist",
+        "Unit": "",
+        "Filters": [
+          "signed"
+        ]
+      },
+      {
+        "Kind": "TextNode",
+        "Text": " Electrical Resistance",
+        "Russian": " к сопротивлению электричеству"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Cannot wear body armor.",
+        "Russian": "Нельзя носить нательную броню."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Digestive Juices.Description",
+    "MutationType": "XRL.World.Parts.Mutation.DigestiveJuices",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You produce digestive juices that allow you to eat food, spit acid, and damage your enemies in melee attacks.",
+        "Russian": "Пищеварительные соки позволяют вам есть пищу, плеваться кислотой и наносить врагам урон в ближнем бою."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Digestive Juices.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.DigestiveJuices",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "SwitchNode",
+        "Key": "LevelMatch",
+        "IgnoreWhitespace": true,
+        "Cases": {
+          "raise": [
+            {
+              "Kind": "TextNode",
+              "Text": "Increased volume of spat acid.",
+              "Russian": "При плевке выделяется больше кислоты."
+            },
+            {
+              "Kind": "TextNode",
+              "Text": "\n",
+              "Russian": "\n"
+            }
+          ]
+        }
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "You can eat food.",
+        "Russian": "Вы можете есть пищу."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Photosynthesis produces starch and lignin that can be used as ingredients in cooked meals.",
+        "Russian": "В ходе фотосинтеза образуются крахмал и лигнин. Их можно использовать при готовке."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "Your melee attacks deal an extra ",
+        "Russian": "Ваши атаки ближнего боя дополнительно наносят от "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "LowDamage",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": " to ",
+        "Russian": " до "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "HighDamage",
+        "Unit": "",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": " acid damage on hit.",
+        "Russian": " урона кислотой при попадании."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "You spit small pools of brackish acid.",
+        "Russian": "Вы выплёвываете солоноватую кислоту, оставляя небольшие лужицы."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "StatLineNode",
+        "Name": "Area",
+        "Unit": "",
+        "Filters": [],
+        "DisplayName": "Area",
+        "HideValue": null,
+        "RussianLabel": "Область"
+      },
+      {
+        "Kind": "StatLineNode",
+        "Name": "Range",
+        "Unit": "",
+        "Filters": [],
+        "DisplayName": "Range",
+        "HideValue": null,
+        "RussianLabel": "Дальность",
+        "Words": {
+          "whole map": "вся карта",
+          "sight": "видимость"
+        }
+      },
+      {
+        "Kind": "StatLineNode",
+        "Name": "Cooldown",
+        "Unit": "round",
+        "Filters": [],
+        "DisplayName": "Cooldown",
+        "HideValue": null,
+        "RussianLabel": "Перезарядка"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Photosynthesis.Description",
+    "MutationType": "XRL.World.Parts.Mutation.Photosynthesis",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You replenish yourself by absorbing sunlight.",
+        "Russian": "Вы восстанавливаете силы, поглощая солнечный свет."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Photosynthesis.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.Photosynthesis",
+    "Section": "leveltext",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You can bask in the sunlight instead of eating a meal to gain a special metabolizing effect for ",
+        "Russian": "Вместо еды можно погреться на солнце. Особый эффект обмена веществ действует "
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "DurationDay",
+        "Unit": "day",
+        "Filters": []
+      },
+      {
+        "Kind": "TextNode",
+        "Text": ".",
+        "Russian": "."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      },
+      {
+        "Kind": "SwitchNode",
+        "Key": "BonusPhysical",
+        "IgnoreWhitespace": true,
+        "Cases": {
+          "0": []
+        },
+        "Default": [
+          {
+            "Kind": "StatNode",
+            "Name": "BonusPhysical",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Strength",
+            "Russian": " к Силе"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "StatNode",
+            "Name": "BonusPhysical",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Agility",
+            "Russian": " к Ловкости"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "StatNode",
+            "Name": "BonusPhysical",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Toughness",
+            "Russian": " к Стойкости"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      },
+      {
+        "Kind": "SwitchNode",
+        "Key": "BonusMental",
+        "IgnoreWhitespace": true,
+        "Cases": {
+          "0": []
+        },
+        "Default": [
+          {
+            "Kind": "StatNode",
+            "Name": "BonusMental",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Intelligence",
+            "Russian": " к Интеллекту"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "StatNode",
+            "Name": "BonusMental",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Willpower",
+            "Russian": " к Силе воли"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "StatNode",
+            "Name": "BonusMental",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Ego",
+            "Russian": " к Эго"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      },
+      {
+        "Kind": "SwitchNode",
+        "Key": "BonusResist",
+        "IgnoreWhitespace": true,
+        "Cases": {
+          "0": []
+        },
+        "Default": [
+          {
+            "Kind": "StatNode",
+            "Name": "BonusResist",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Heat Resistance",
+            "Russian": " к сопротивлению жару"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "StatNode",
+            "Name": "BonusResist",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Cold Resistance",
+            "Russian": " к сопротивлению холоду"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "StatNode",
+            "Name": "BonusResist",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Acid Resistance",
+            "Russian": " к сопротивлению кислоте"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          },
+          {
+            "Kind": "StatNode",
+            "Name": "BonusResist",
+            "Unit": "",
+            "Filters": [
+              "signed"
+            ]
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " Electric Resistance",
+            "Russian": " к сопротивлению электричеству"
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      },
+      {
+        "Kind": "SwitchNode",
+        "Key": "StarchServings",
+        "IgnoreWhitespace": true,
+        "Cases": {
+          "0": []
+        },
+        "Default": [
+          {
+            "Kind": "TextNode",
+            "Text": "While in the sunlight, you accrue starch and lignin that you can use as ingredients in meals you cook (max ",
+            "Russian": "На солнце вы накапливаете крахмал и лигнин для готовки (не более "
+          },
+          {
+            "Kind": "StatNode",
+            "Name": "StarchServings",
+            "Unit": "serving",
+            "Filters": []
+          },
+          {
+            "Kind": "TextNode",
+            "Text": " of each).",
+            "Russian": " каждого)."
+          },
+          {
+            "Kind": "TextNode",
+            "Text": "\n",
+            "Russian": "\n"
+          }
+        ]
+      },
+      {
+        "Kind": "StatNode",
+        "Name": "BonusCamoflage",
+        "Unit": "",
+        "Filters": [
+          "signed"
+        ]
+      },
+      {
+        "Kind": "TextNode",
+        "Text": " DV while occupying the same space as foliage",
+        "Russian": " УК, пока вы находитесь в одной клетке с листвой"
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Motile Roots.Description",
+    "MutationType": "XRL.World.Parts.Mutation.MotileRoots",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You bear motile roots capable of ambulation.",
+        "Russian": "Вы можете ходить, перебирая корнями."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Motile Roots.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.MotileRoots",
+    "Section": "leveltext",
+    "Nodes": []
+  },
+  {
+    "TemplateID": "Mutation.Gas Bags.Description",
+    "MutationType": "XRL.World.Parts.Mutation.GasBags",
+    "Section": "description",
+    "Nodes": [
+      {
+        "Kind": "TextNode",
+        "Text": "You float on gas bags.",
+        "Russian": "Вы парите в воздухе благодаря газовым мешкам."
+      },
+      {
+        "Kind": "TextNode",
+        "Text": "\n",
+        "Russian": "\n"
+      }
+    ]
+  },
+  {
+    "TemplateID": "Mutation.Gas Bags.LevelText",
+    "MutationType": "XRL.World.Parts.Mutation.GasBags",
+    "Section": "leveltext",
+    "Nodes": []
+  }
+]
