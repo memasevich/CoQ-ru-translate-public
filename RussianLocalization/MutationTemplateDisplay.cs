@@ -32,7 +32,8 @@ namespace RussianLocalization {
    {"move action",new[]{"действие перемещения","действия перемещения","действий перемещения"}}
   };
   internal static bool Supported() {
-   return typeof(ModManager).Assembly.GetName().Version == new System.Version(2,0,213,22)
+   var v=typeof(ModManager).Assembly.GetName().Version;
+   return (v == new System.Version(2,0,213,22) || v == new System.Version(2,0,213,23))
     && FlatMutationLevelDisplay.MatchIL(BerryLevelTextDisplay.TemplateTarget(),"189B7F23F1D2F3BC2C747C0AA4866DC95076D6FD7A9D129EEDE1AE85BAD7C7E8");
   }
   internal static bool Enabled() { return TranslationEngine.Initialized && TranslationEngine.IsEnabled && !ProceduralHistoryScope.Active; }

@@ -20,8 +20,8 @@ namespace RussianLocalization {
   static bool loaded;static Dictionary<string,Definition> definitions;static readonly object Sync=new object();
   internal static bool MatchIL(MethodInfo method,string expected){if(method==null||expected==null)return false;byte[] il=method.GetMethodBody()?.GetILAsByteArray();if(il==null)return false;using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(il)).Replace("-","")==expected;}
   static bool Review22(){try{
-   var a=typeof(ModManager).Assembly;if(a.GetName().Version!=new System.Version(2,0,213,22))return false;
-   if(!MatchIL(BerryLevelTextDisplay.Native("XRL.World.Parts.Mutation.BaseMutation","GetLevelText",typeof(int)),"05F3917945E8A998923C8ED2F37EB5E1C32872DB290C9C7A95347AC1ADEE1A6F")||!MatchIL(BerryLevelTextDisplay.TemplateTarget(),"189B7F23F1D2F3BC2C747C0AA4866DC95076D6FD7A9D129EEDE1AE85BAD7C7E8"))return false;
+   var a=typeof(ModManager).Assembly;var v=a.GetName().Version;if(v!=new System.Version(2,0,213,22)&&v!=new System.Version(2,0,213,23))return false;bool is23=v==new System.Version(2,0,213,23);
+   if(!MatchIL(BerryLevelTextDisplay.Native("XRL.World.Parts.Mutation.BaseMutation","GetLevelText",typeof(int)),is23?"1AE4AF2D4336E4CF0705AA4820ADA09957B0A5776BA9FB3B55C0D24C4BEF26B3":"05F3917945E8A998923C8ED2F37EB5E1C32872DB290C9C7A95347AC1ADEE1A6F")||!MatchIL(BerryLevelTextDisplay.TemplateTarget(),"189B7F23F1D2F3BC2C747C0AA4866DC95076D6FD7A9D129EEDE1AE85BAD7C7E8"))return false;
    string[] nodes={"TextNode","StatNode","StatLineNode","SwitchNode","CaseNode"};string[] hashes={"9D6ABF823C37391F75753BCB3FCEE1D8D49D6B61781763B115157F9E5C5E0182","563A1FB426DF519110C11D58132AFC7BC37A01AC40C2AD48415A7B998CAF7337","C122AA187CD29F176F06DB9621705B33C1DCE142B38FA9FAF31326DB860F237A","E3618D27A275193352CB309D53E424C9F9ABDAD73B41E695A03040A3D57CD7A7","C5F65C5F078466D81A8A8D5041580442DE60683B6C7BC81EB0DC43F7FE8EF737"};
    for(int i=0;i<nodes.Length;i++)if(!MatchIL(BerryLevelTextDisplay.NodeTarget(nodes[i]),hashes[i]))return false;return true;
   }catch{return false;}}

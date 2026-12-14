@@ -58,7 +58,8 @@ namespace RussianLocalization {
    return t?.GetMethod(name,BindingFlags.Public|BindingFlags.Instance|BindingFlags.DeclaredOnly,null,name=="GetChargenInfo"?new[]{a.GetType("XRL.Blueprints.Locomotion")}:Type.EmptyTypes,null);
   }
   internal static bool Known(){
-   return typeof(ModManager).Assembly.GetName().Version==new System.Version(2,0,213,22)&&
+   var v=typeof(ModManager).Assembly.GetName().Version;
+   return (v==new System.Version(2,0,213,22)||v==new System.Version(2,0,213,23))&&
     FlatMutationLevelDisplay.MatchIL(Target("GetChargenInfo"),"1ACC80753F52CAB015F5B5F28AC1D95F184F257BD328458C3F0A6C4AA44C223C")&&
     FlatMutationLevelDisplay.MatchIL(Target("GetTitle"),"321AA6FB615A5DC5E87C64728E6922793F67B9AA4D6DB9E8205CF4482C3DE798")&&
     FlatMutationLevelDisplay.MatchIL(Target("GetSingularTitle"),"1A2DACC3C9CF46FA9A41F1873A9773FF2A6D200D2A0F80990457F649CF48C421");
