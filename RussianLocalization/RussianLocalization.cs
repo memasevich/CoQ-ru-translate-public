@@ -27243,7 +27243,7 @@ namespace RussianLocalization
 
         [HarmonyPatch("GetData", new Type[] { typeof(bool) })]
 
-        public static void GetData_Postfix(ref string __result)
+        public static void GetData_Postfix(XRL.Help.XRLManualPage __instance, ref string __result)
 
         {
 
@@ -27251,9 +27251,19 @@ namespace RussianLocalization
 
             {
 
-                if (!TranslationEngine.Initialized || string.IsNullOrEmpty(__result)) return;
+                if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled || string.IsNullOrEmpty(__result)) return;
 
-
+                if (__instance != null && !string.IsNullOrEmpty(__instance.Topic))
+                {
+                    string manualKey = "=MANUAL:" + __instance.Topic + "=";
+                    string manualText;
+                    if (TranslationEngine.staticDictionary.TryGetValue(manualKey, out manualText)
+                        && !string.IsNullOrEmpty(manualText))
+                    {
+                        __result = manualText.Replace("[[", "").Replace("]]", "");
+                        return;
+                    }
+                }
 
                 string translated;
 
