@@ -549,5 +549,7 @@
   "perch": "насест",
   "ROOOOAR! ROAAR! RAUUURR! RAWWWRR! RUURRRHH! RAAUUGHHRR! RHHHAAA!": "РРРАААР! РРААР! РАУУУРР! РРАВВВРР! РУУРРРХХ! РРААУУГХХРР! РХХХААА!",
   "knock adjacent opponents prone with your ferocious roar.": "сбить с ног соседних противников свирепым рёвом.",
-  "knock adjacent opponents prone with your ferocious roar": "сбить с ног соседних противников свирепым рёвом"
+  "knock adjacent opponents prone with your ferocious roar": "сбить с ног соседних противников свирепым рёвом",
+  "{{y|Type:}} Maneuvers\n\nYou attempt to knock adjacent opponents prone with your ferocious roar.": "{{y|Тип:}} Манёвры\n\nСвирепым рёвом вы пытаетесь сбить с ног соседних противников.",
+  "{{y|Тип:}} Maneuvers\n\nYou attempt to knock adjacent opponents prone with your ferocious roar.": "{{y|Тип:}} Манёвры\n\nСвирепым рёвом вы пытаетесь сбить с ног соседних противников."
 }

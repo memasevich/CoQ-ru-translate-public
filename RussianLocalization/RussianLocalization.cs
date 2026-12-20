@@ -79,6 +79,15 @@ namespace RussianLocalization
 
 
         public static ConcurrentDictionary<string, string> translationCache = new ConcurrentDictionary<string, string>();
+        // Final (post-Polish) caches for the public entry points. Without these every
+        // repeated UI string re-ran TranslateCore pre-checks + PolishObservedProse
+        // (including RepairKnownMistranslations) even on a translationCache hit.
+        private static readonly ConcurrentDictionary<string, string> finalTranslateCache = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        private static readonly ConcurrentDictionary<string, string> finalTranslateTextCache = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        private static readonly ConcurrentDictionary<string, string> finalTranslateTextForceCache = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        private static readonly ConcurrentDictionary<string, string> finalTranslateTextStrictCache = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        private static readonly ConcurrentDictionary<string, string> finalTranslateMarkupCache = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        private const int FinalCacheMaxEntries = 20000;
 
 
 
@@ -927,7 +936,7 @@ namespace RussianLocalization
                                 string keySegmentMapped = ReplaceRawKeyInSegment(keySegment, rawKey, key);
 
                                 string actColor = GetDominantColor(actSegment) ?? "#CFC041FF";
-                                string actHighlighted = (key.Length == 1) ? HighlightHotkeyLetterHtml(finalAction, key[0], actColor, "#FFFFFFFF") : ("<color=" + actColor + ">" + finalAction + "</color>");
+                                string actHighlighted = "<color=" + actColor + ">" + CapitalizeActionText(finalAction) + "</color>";
 
                                 return keySegmentMapped + spacerSeg + actHighlighted + trail;
 
@@ -988,7 +997,7 @@ namespace RussianLocalization
                                 string finalAction = (translatedActionText != translatedAction && !string.IsNullOrEmpty(translatedActionText)) ? translatedActionText : translatedAction;
 
                                 string actColor = "#CFC041FF";
-                                string actHighlighted = (key.Length == 1) ? HighlightHotkeyLetterHtml(finalAction, key[0], actColor, "#FFFFFFFF") : ("<color=" + actColor + ">" + finalAction + "</color>");
+                                string actHighlighted = "<color=" + actColor + ">" + CapitalizeActionText(finalAction) + "</color>";
                                 return "<color=#FFFFFFFF>[" + key + "]</color> " + actHighlighted;
                             }
 
@@ -1045,7 +1054,7 @@ namespace RussianLocalization
                         {
 
                             string actColor = "#CFC041FF";
-                            string actHighlighted = (key.Length == 1) ? HighlightHotkeyLetterHtml(finalAction, key[0], actColor, "#FFFFFFFF") : ("<color=" + actColor + ">" + finalAction + "</color>");
+                            string actHighlighted = "<color=" + actColor + ">" + CapitalizeActionText(finalAction) + "</color>";
                             return "<color=#FFFFFFFF>[" + key + "]</color> " + actHighlighted;
                         }
 
@@ -2510,30 +2519,29 @@ namespace RussianLocalization
 
                             // более длинный, что даёт правильный перевод.
 
-                                                        tempList.Sort((a, b) => {
-
+                                                        var patternScoreCache = new Dictionary<string, int>(StringComparer.Ordinal);
+                            tempList.Sort((a, b) =>
+                            {
                                 string strA = a.Key.ToString();
-
                                 string strB = b.Key.ToString();
-
-                                string cleanA = System.Text.RegularExpressions.Regex.Replace(strA, @"\(\?<[a-zA-Z0-9_]+>", "(");
-
-                                string cleanB = System.Text.RegularExpressions.Regex.Replace(strB, @"\(\?<[a-zA-Z0-9_]+>", "(");
-
-                                int lenA = cleanA.Length;
-
-                                int lenB = cleanB.Length;
-
-                                int comp = lenB.CompareTo(lenA);
-
+                                int scoreA, scoreB;
+                                if (!patternScoreCache.TryGetValue(strA, out scoreA))
+                                {
+                                    scoreA = ComputePatternSpecificity(strA);
+                                    patternScoreCache[strA] = scoreA;
+                                }
+                                if (!patternScoreCache.TryGetValue(strB, out scoreB))
+                                {
+                                    scoreB = ComputePatternSpecificity(strB);
+                                    patternScoreCache[strB] = scoreB;
+                                }
+                                int comp = scoreB.CompareTo(scoreA);
                                 if (comp != 0) return comp;
-
                                 int groupsA = a.Key.GetGroupNames().Length;
-
                                 int groupsB = b.Key.GetGroupNames().Length;
-
-                                return groupsA.CompareTo(groupsB);
-
+                                comp = groupsA.CompareTo(groupsB);
+                                if (comp != 0) return comp;
+                                return strB.Length.CompareTo(strA.Length);
                             });
 
 
@@ -2618,11 +2626,16 @@ namespace RussianLocalization
                     }
 
                     catch (Exception ex)
-
                     {
-
                         LogError("[RussianLocalization] Failed to initialize MorphologyService: " + ex.Message);
-
+                    }
+                    try
+                    {
+                        XmlTemplateTranslation.Initialize(modPath);
+                    }
+                    catch (Exception exTemplates)
+                    {
+                        LogError("[RussianLocalization] Failed to initialize XmlTemplateTranslation: " + exTemplates.Message);
                     }
 
 
@@ -2632,6 +2645,11 @@ namespace RussianLocalization
                     MainThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;
 
                     translationCache.Clear();
+                    finalTranslateCache.Clear();
+                    finalTranslateTextCache.Clear();
+                    finalTranslateTextForceCache.Clear();
+                    finalTranslateTextStrictCache.Clear();
+                    finalTranslateMarkupCache.Clear();
 
                     CachedModPath = modPath;
 
@@ -3488,6 +3506,8 @@ namespace RussianLocalization
             // Раньше функция выходила по проверке text.Contains("{{W|") ниже — а это {{W|}}
             // принадлежит бейджу клавиши [e], не тексту действия. В итоге русская буква
             // оставалась без подсветки. Подсвечиваем букву только внутри {{y|...}}.
+            if (text.IndexOf("{{keybind|", StringComparison.Ordinal) >= 0) return text;
+            if (text.IndexOf("{{W|[", StringComparison.Ordinal) >= 0 || text.IndexOf("{{w|[", StringComparison.Ordinal) >= 0) return text;
             int actionTag = text.IndexOf("{{y|", StringComparison.Ordinal);
             if (actionTag < 0) actionTag = text.IndexOf("{{Y|", StringComparison.Ordinal);
 
@@ -3688,6 +3708,12 @@ namespace RussianLocalization
                 original.IndexOf("{{hotkey|", StringComparison.Ordinal) < 0 ||
                 translated.IndexOf("{{hotkey|", StringComparison.Ordinal) >= 0)
                 return translated;
+
+            // Если после снятия обёрток текст не изменился (например,
+            // "{{hotkey|O}}{{W|[O]}}" -> "O{{W|[O]}}"), возвращаем оригинал:
+            // иначе маркер приклеивался к уже видимой букве и получалось "OO[O]".
+            if (string.Equals(CleanHotkeyWrappers(original), translated, StringComparison.Ordinal))
+                return original;
 
             if (!IsCompactHotkeyAction(original)) return translated;
 
@@ -3946,6 +3972,15 @@ namespace RussianLocalization
 
             if (!match.Success) return false;
 
+            // "and worshipper of Oboroqoru" / "X and Y of Z" — это не имя
+            // сгенерированного предмета "прилагательное предмет из места".
+            string rawModifier = match.Groups["modifier"].Value;
+            if (rawModifier.Equals("and", StringComparison.OrdinalIgnoreCase)
+                || rawModifier.Equals("or", StringComparison.OrdinalIgnoreCase)
+                || rawModifier.Equals("the", StringComparison.OrdinalIgnoreCase)
+                || text.IndexOf("worshipper", StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
+
 
 
             string translatedModifier = TranslateInternal(match.Groups["modifier"].Value);
@@ -4156,7 +4191,13 @@ namespace RussianLocalization
 
                         case 'x': mapped = "кс"; break;
 
-                        case 'y': mapped = "й"; break;
+                        case 'y':
+                            {
+                                char prev = i > 0 ? char.ToLowerInvariant(name[i - 1]) : (char)0;
+                                bool prevVowel = prev == 'a' || prev == 'e' || prev == 'i' || prev == 'o' || prev == 'u' || prev == 'y';
+                                mapped = atNameStart || prevVowel ? "й" : "и";
+                                break;
+                            }
 
                         case 'z': mapped = "з"; break;
 
@@ -6087,6 +6128,1071 @@ namespace RussianLocalization
             return text;
         }
 
+
+        private static bool IsHotkeyNameLike(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            string s = value.Trim();
+            if (s.Length == 0) return false;
+            if (s.Length == 1 && (char.IsLetterOrDigit(s[0]) || s[0] == '=' || s[0] == '-' || s[0] == '/' || s[0] == '+' || s[0] == ',' || s[0] == '.')) return true;
+            try { if (IsHotkeyLiteralKey(s)) return true; } catch { }
+            string low = s.ToLowerInvariant().Trim('[', ']', '(', ')');
+            if (low == "esc" || low == "escape" || low == "tab" || low == "enter" || low == "return" || low == "space" || low == "shift" || low == "ctrl" || low == "control" || low == "alt" || low == "backspace" || low == "delete" || low == "insert" || low == "home" || low == "end" || low == "pageup" || low == "pagedown" || low == "pgup" || low == "pgdown") return true;
+            if (System.Text.RegularExpressions.Regex.IsMatch(s, @"^(?:num|f)\s*\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return true;
+            return false;
+        }
+
+        // Only proper names may be transliterated from Latin. Whole sentence fragments,
+        // mixed Russian/English text and lowercase word-by-word captures must never be
+        // turned into pseudo-Russian ("ис энгагед ин ханд-то-ханд комбат").
+        private static bool ShouldTransliterateLatinCapture(string value, string captureName)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            string s = value.Trim();
+            if (s.Length == 0) return false;
+            // Римские цифры (Vol. II, Tinker III) не транслитерируем в "ВИ"/"ИИИ".
+            if (s.Length <= 6 && System.Text.RegularExpressions.Regex.IsMatch(s, "^[IVXLCDM]+$")) return false;
+            if (ContainsCyrillic(s)) return false;
+            if (s.IndexOf('<') >= 0 || s.IndexOf('{') >= 0 || s.IndexOf('&') >= 0 || s.IndexOf('=') >= 0) return false;
+            if (IsHotkeyNameLike(s)) return false;
+            if (System.Text.RegularExpressions.Regex.IsMatch(s,
+                @"\b(?:is|are|was|were|be|been|being|am|the|an|and|or|of|to|in|on|at|for|from|with|by|as|that|this|these|those|it|its|he|she|they|we|you|i|his|her|their|our|your|my|has|have|had|do|does|did|will|would|can|could|should|may|might|must|not|no|but|if|then|than|so|too|very|busy|engaged|combat|conversation)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                return false;
+            int words = 0;
+            bool inWord = false;
+            foreach (char c in s)
+            {
+                if (char.IsLetter(c)) { if (!inWord) { words++; inWord = true; } }
+                else inWord = false;
+            }
+            if (words > 4 || s.Length > 60) return false;
+            if (words <= 1) return s.Length <= 40;
+            // Multiword names must be title-cased; lowercase phrases are prose, not names.
+            foreach (string w in s.Split(new[] { ' ', '-' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (w.Length == 0) continue;
+                if (char.IsLetter(w[0]) && char.IsLower(w[0])) return false;
+            }
+            return true;
+        }
+
+        private static bool HasLowerLatinProse(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            string s = text;
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"<color(?:=[^>]*)?>|</color>", " ");
+            // mark-up wrapper: keep the translated inner text, drop only the tag name.
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\{\{[A-Za-z0-9_&|\[\]\- ]+\|", " ");
+            s = s.Replace("}}", " ");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"&[A-Za-z]|=[A-Za-z0-9_.|:#!@\[\]\(\)'\-]+=|%[^%\n]+%", " ");
+            var ms = System.Text.RegularExpressions.Regex.Matches(s, @"[A-Za-z][A-Za-z'\-]*");
+            for (int i = 0; i < ms.Count; i++)
+            {
+                string w = ms[i].Value;
+                if (w.Length < 2) continue;
+                if (char.IsLower(w[0])) return true;
+                try
+                {
+                    string wd = w + ".";
+                    if (staticDictionary != null && (staticDictionary.ContainsKey(w) || staticDictionary.ContainsKey(w.ToLowerInvariant()) || staticDictionary.ContainsKey(wd)))
+                        return true;
+                    if (wordDictionary != null && (wordDictionary.ContainsKey(w) || wordDictionary.ContainsKey(w.ToLowerInvariant()) || wordDictionary.ContainsKey(wd)))
+                        return true;
+                }
+                catch { }
+            }
+            return false;
+        }
+
+        private static string PreserveOuterWhitespace(string source, string translated)
+        {
+            if (string.IsNullOrEmpty(source) || translated == null) return translated;
+            int lead = 0;
+            while (lead < source.Length && char.IsWhiteSpace(source[lead])) lead++;
+            int trail = 0;
+            while (trail < source.Length - lead && char.IsWhiteSpace(source[source.Length - 1 - trail])) trail++;
+            string result = translated;
+            if (lead > 0 && (result.Length == 0 || !char.IsWhiteSpace(result[0])))
+                result = source.Substring(0, lead) + result;
+            if (trail > 0 && (result.Length == 0 || !char.IsWhiteSpace(result[result.Length - 1])))
+                result = result + source.Substring(source.Length - trail);
+            return result;
+        }
+
+        private static string StripObservedColorTags(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            string s = System.Text.RegularExpressions.Regex.Replace(text, @"<color(?:=[^>]*)?>|</color>", "");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"&[A-Za-z]", "");
+            return s;
+        }
+
+        private static string StripMarkupToPlain(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            string s = text;
+            for (int pass = 0; pass < 4 && s.IndexOf("{{", StringComparison.Ordinal) >= 0; pass++)
+            {
+                s = System.Text.RegularExpressions.Regex.Replace(s, @"\{\{[A-Za-z0-9_&|\[\]\- ]+\|([^{}]*)\}\}", "$1");
+            }
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"<color(?:=[^>]*)?>|</color>", "");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"&[A-Za-z]", "");
+            s = s.Replace("}}", "").Replace("{{", "");
+            while (s.Contains("  ")) s = s.Replace("  ", " ");
+            return s.Trim();
+        }
+
+        private static string NumeralWordRu(int n, string one, string few, string many)
+        {
+            int n100 = Math.Abs(n) % 100, n10 = Math.Abs(n) % 10;
+            if (n100 >= 11 && n100 <= 14) return many;
+            if (n10 == 1) return one;
+            if (n10 >= 2 && n10 <= 4) return few;
+            return many;
+        }
+
+        private static string NumeralWordRuFromToken(string token, string one, string few, string many)
+        {
+            if (string.IsNullOrEmpty(token)) return many;
+            var m = System.Text.RegularExpressions.Regex.Match(token, @"\d+");
+            int n;
+            if (!m.Success || !int.TryParse(m.Value, out n)) return many;
+            return NumeralWordRu(n, one, few, many);
+        }
+
+        private static string DeclineRuPhraseWithTail(string phrase, MorphCase c)
+        {
+            if (string.IsNullOrWhiteSpace(phrase)) return phrase;
+            string s = phrase.Trim();
+            string[] preps = { " на ", " в ", " во ", " с ", " со ", " у ", " к ", " ко ", " по ", " из ", " от ", " до ", " около ", " возле ", " после ", " для ", " без ", " над ", " под ", " перед ", " между ", " через ", " сквозь ", " о ", " об ", " при ", " за " };
+            foreach (string prep in preps)
+            {
+                int idx = s.IndexOf(prep, StringComparison.Ordinal);
+                if (idx > 0)
+                {
+                    string head = s.Substring(0, idx);
+                    string tail = s.Substring(idx);
+                    string headDecl = MorphologyService.Decline(head, c);
+                    if (!string.IsNullOrEmpty(headDecl)) return headDecl + tail;
+                }
+            }
+            return MorphologyService.Decline(s, c);
+        }
+
+        private static string DeclineRuMarkupAware(string input, MorphCase c)
+        {
+            if (string.IsNullOrEmpty(input)) return input;
+            string plainOrig = StripMarkupToPlain(input);
+            string[] origWords = plainOrig.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            int opens = 0, idx = 0;
+            while ((idx = input.IndexOf("{{", idx, StringComparison.Ordinal)) >= 0) { opens++; idx += 2; }
+            string d = null;
+            if (opens <= 1)
+            {
+                d = MorphologyService.Decline(input, c);
+                if (string.IsNullOrEmpty(d)) d = input;
+                if (d != input)
+                {
+                    bool keep = true;
+                    if (origWords.Length >= 2)
+                    {
+                        string head = origWords[origWords.Length - 1].Trim('!', ',', '.', '?', ':', ';');
+                        string expectedHead = MorphologyService.Decline(head, c);
+                        if (!string.IsNullOrEmpty(expectedHead) && !string.Equals(expectedHead, head, StringComparison.Ordinal))
+                        {
+                            string plainD = StripMarkupToPlain(d);
+                            if (plainD.IndexOf(expectedHead, StringComparison.Ordinal) < 0) keep = false;
+                        }
+                    }
+                    if (keep) return d;
+                    string simplePartial = DeclineRuSimplePhrase(input, c);
+                    if (!string.IsNullOrEmpty(simplePartial)) return simplePartial;
+                    return d;
+                }
+            }
+            else if (origWords.Length >= 2)
+            {
+                string simple = DeclineRuSimplePhrase(input, c);
+                if (!string.IsNullOrEmpty(simple) && !string.Equals(simple, plainOrig, StringComparison.Ordinal))
+                    return simple;
+            }
+            if (d != null && d != input) return d;
+            string plain2 = StripMarkupToPlain(input);
+            if (plain2 != input)
+            {
+                string pd2 = MorphologyService.Decline(plain2, c);
+                if (!string.IsNullOrEmpty(pd2) && pd2 != plain2) return pd2;
+            }
+            return d ?? input;
+        }
+
+        private static bool LooksLikeRuAdjectiveToken(string word)
+        {
+            if (string.IsNullOrEmpty(word)) return false;
+            string w = word.ToLowerInvariant().Trim('!', ',', '.', '?', ':', ';');
+            if (w.EndsWith("-то", StringComparison.Ordinal)) w = w.Substring(0, w.Length - 3);
+            else if (w.EndsWith("-либо", StringComparison.Ordinal)) w = w.Substring(0, w.Length - 5);
+            else if (w.EndsWith("-нибудь", StringComparison.Ordinal)) w = w.Substring(0, w.Length - 7);
+            string[] ends = { "ая", "яя", "ый", "ий", "ой", "ое", "ее", "ые", "ие", "ого", "его", "ому", "ему", "ым", "им", "ую", "юю", "ей", "их", "ых", "ими", "ыми" };
+            foreach (string e in ends) if (w.EndsWith(e, StringComparison.Ordinal)) return true;
+            if (w.EndsWith("ино", StringComparison.Ordinal) || w.EndsWith("ьино", StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        private static string DeclineRuTokenKeepPunct(string token, Func<string, string> transform)
+        {
+            if (string.IsNullOrEmpty(token)) return token;
+            int end = token.Length;
+            while (end > 0 && (token[end - 1] == ',' || token[end - 1] == '.' || token[end - 1] == '!' || token[end - 1] == '?' || token[end - 1] == ':' || token[end - 1] == ';'))
+                end--;
+            string core = token.Substring(0, end);
+            string punct = token.Substring(end);
+            if (core.Length == 0) return token;
+            string res = transform(core);
+            if (string.IsNullOrEmpty(res)) res = core;
+            return res + punct;
+        }
+
+        private static string DeclineRuSimplePhrase(string phrase, MorphCase c)
+        {
+            if (string.IsNullOrWhiteSpace(phrase)) return phrase;
+            string plain = StripMarkupToPlain(phrase).Trim();
+            if (string.IsNullOrEmpty(plain)) return phrase;
+            string[] preps = { " из ", " на ", " в ", " во ", " с ", " со ", " у ", " к ", " ко ", " по ", " от ", " до ", " около ", " возле ", " после ", " для ", " без ", " над ", " под ", " перед ", " между ", " через ", " сквозь ", " о ", " об ", " при ", " за " };
+            string tail = "";
+            foreach (string prep in preps)
+            {
+                int idx = plain.IndexOf(prep, StringComparison.Ordinal);
+                if (idx > 0)
+                {
+                    tail = plain.Substring(idx);
+                    plain = plain.Substring(0, idx).Trim();
+                    break;
+                }
+            }
+            string[] tokens = plain.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length == 0) return phrase;
+            int headIdx = -1;
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                string w = StripMarkupToPlain(tokens[i]).Trim('!', ',', '.', '?', ':', ';');
+                if (w.Length == 0) continue;
+                if (LooksLikeRuAdjectiveToken(w)) continue;
+                if (w.EndsWith("ами", StringComparison.Ordinal) || w.EndsWith("ями", StringComparison.Ordinal)) continue;
+                headIdx = i;
+                break;
+            }
+            if (headIdx < 0) headIdx = tokens.Length - 1;
+            string headClean = StripMarkupToPlain(tokens[headIdx]).Trim('!', ',', '.', '?', ':', ';');
+            MorphGender g = MorphologyService.DetectGenderForWord(headClean);
+            MorphNumber num = MorphologyService.DetectNumberForWord(headClean);
+            string hLower0 = headClean.ToLowerInvariant();
+            bool pluralia = hLower0 == "ворота" || hLower0 == "ножницы" || hLower0 == "сумерки" || hLower0 == "деньги" || hLower0 == "сани";
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                string clean = StripMarkupToPlain(tokens[i]).Trim('!', ',', '.', '?', ':', ';');
+                if (i == headIdx)
+                {
+                    string orig = tokens[i];
+                    string declinedHead = pluralia ? MorphologyService.Decline(headClean, c, MorphNumber.Plural) : MorphologyService.Decline(orig, c, num);
+                    if (pluralia && c == MorphCase.Gen)
+                    {
+                        string hLower = headClean.ToLowerInvariant();
+                        if (hLower == "ворота") declinedHead = "ворот";
+                        else if (hLower == "деньги") declinedHead = "денег";
+                        else if (hLower == "ножницы") declinedHead = "ножниц";
+                        else if (hLower == "сумерки") declinedHead = "сумерек";
+                        else if (hLower == "сани") declinedHead = "саней";
+                    }
+                    if (string.IsNullOrEmpty(declinedHead) || declinedHead == orig)
+                    {
+                        string withoutP = DeclineRuTokenKeepPunct(tokens[i], w => MorphologyService.Decline(w, c, num));
+                        tokens[i] = withoutP;
+                    }
+                    else tokens[i] = declinedHead;
+                }
+                else if (i < headIdx && LooksLikeRuAdjectiveToken(clean))
+                {
+                    string orig = tokens[i];
+                    string adj = DeclineRuTokenKeepPunct(orig, w =>
+                    {
+                        string forced = MorphologyService.ForceDeclineAdjective(w, g, c, num);
+                        return string.IsNullOrEmpty(forced) ? w : forced;
+                    });
+                    if (clean == "ведьмино") adj = "ведьмина" + tokens[i].Substring(tokens[i].Length - clean.Length);
+                    tokens[i] = adj;
+                }
+                else if (clean == "какой-то" && c == MorphCase.Gen)
+                {
+                    tokens[i] = tokens[i].Replace("какой-то", "какого-то");
+                }
+            }
+            string result = string.Join(" ", tokens);
+            if (tail.Length > 0) result += tail;
+            return result;
+        }
+
+        private static string DeclineRuForSee(string what, MorphCase c)
+        {
+            if (string.IsNullOrWhiteSpace(what)) return what;
+            string baseDecl = DeclineRuMarkupAware(what, c);
+            if (!what.Contains(" ") && what.IndexOf("{{", StringComparison.Ordinal) < 0) return baseDecl;
+            string plainOrig = StripMarkupToPlain(what);
+            if (string.IsNullOrEmpty(plainOrig) || plainOrig.IndexOf(' ') < 0) return baseDecl;
+            string plainDeclBase = StripMarkupToPlain(baseDecl);
+            string[] words = plainOrig.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length < 2) return baseDecl;
+            string head = words[words.Length - 1].Trim('!', ',', '.', '?', ':', ';');
+            string expectedHead = MorphologyService.Decline(head, c);
+            if (!string.IsNullOrEmpty(expectedHead) && !string.Equals(expectedHead, head, StringComparison.Ordinal)
+                && plainDeclBase.IndexOf(expectedHead, StringComparison.Ordinal) < 0)
+            {
+                string simple = DeclineRuSimplePhrase(what, c);
+                if (!string.IsNullOrEmpty(simple)) return simple;
+            }
+            return baseDecl;
+        }
+
+        private static string DeclineRuContainerAcc(string container)
+        {
+            if (string.IsNullOrWhiteSpace(container)) return container;
+            string s = container.Trim().TrimEnd('.', '!', '?');
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ");
+            s = s.Replace("флягаs", "фляги").Replace("бурдюкs", "бурдюки").Replace("флягаS", "фляги").Replace("бурдюкS", "бурдюки");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\band\b", "и", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            string[] parts = System.Text.RegularExpressions.Regex.Split(s, @"\s+и\s+");
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i].Trim();
+                if (part.Length == 0) continue;
+                if (part == "фляги" || part == "бурдюки" || part == "флягаs" || part == "бурдюкs") { parts[i] = part.Replace("s", "").Replace("фляга", "фляги").Replace("бурдюк", "бурдюки"); continue; }
+                if (part.EndsWith("ы", StringComparison.Ordinal) || part.EndsWith("и", StringComparison.Ordinal))
+                {
+                    string plural = MorphologyService.Decline(part, MorphCase.Acc, MorphNumber.Plural);
+                    parts[i] = string.IsNullOrEmpty(plural) ? part : plural;
+                    continue;
+                }
+                string acc = MorphologyService.Decline(part, MorphCase.Acc);
+                parts[i] = string.IsNullOrEmpty(acc) ? part : acc;
+            }
+            return string.Join(" и ", parts);
+        }
+
+        private static string TryDistributeObservedColors(string originalSource, string result)
+        {
+            if (string.IsNullOrEmpty(originalSource) || string.IsNullOrEmpty(result)) return result;
+            if (originalSource.IndexOf("<color=", StringComparison.Ordinal) < 0) return result;
+            try
+            {
+                string colored = DistributeColors(originalSource, result);
+                if (!string.IsNullOrEmpty(colored)) return colored;
+            }
+            catch { }
+            return result;
+        }
+
+        private static string TryRepairCollectFromSource(string plainSrc, string originalSrc, string current)
+        {
+            string s = plainSrc.Trim();
+            string prefix = "";
+            if (s.StartsWith(":: ", StringComparison.Ordinal)) { prefix = ":: "; s = s.Substring(3); }
+            if (!s.StartsWith("You collect ", StringComparison.Ordinal)
+                && !System.Text.RegularExpressions.Regex.IsMatch(s, @"^Вы (?:подобрали|подбираете|набрали|набираете|собрали|собираете) "))
+                return null;
+            var m = System.Text.RegularExpressions.Regex.Match(s,
+                @"^(?:You collect|Вы (?:подобрали|подбираете|набрали|набираете|собрали|собираете)) (?<n>\d+) (?:drams? of|драм(?:а|ов|ы)?) (?<liq>.+?) (?:from|из) (?<src>.+?) (?:in your|в) (?<cont>.+?)\.(?<suf>.*)$",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+            if (!m.Success) return null;
+            int n;
+            int.TryParse(m.Groups["n"].Value, out n);
+            string liqRaw = m.Groups["liq"].Value.Trim();
+            string liqRu = liqRaw.IndexOf("{{", StringComparison.Ordinal) >= 0
+                ? (HasLowerLatinProse(liqRaw) ? TranslateMarkup(liqRaw) : liqRaw)
+                : (ContainsCyrillic(liqRaw) && !HasLowerLatinProse(liqRaw) ? liqRaw : TranslateText(liqRaw, true));
+            liqRu = liqRu.Replace("пресные воды", "пресная вода");
+            string liqGen = DeclineRuMarkupAware(liqRu, MorphCase.Gen);
+            if (string.IsNullOrEmpty(liqGen)) liqGen = liqRu;
+            string srcRaw = m.Groups["src"].Value.Trim();
+            string srcRu = srcRaw;
+            if (!ContainsCyrillic(srcRu)) srcRu = TranslateText(srcRu, true);
+            string srcDecl = (srcRu.StartsWith("с ", StringComparison.Ordinal) || srcRu.StartsWith("со ", StringComparison.Ordinal))
+                ? srcRu : "из " + DeclineRuPhraseWithTail(srcRu, MorphCase.Gen);
+            string contAcc = DeclineRuContainerAcc(m.Groups["cont"].Value);
+            string dramWord = NumeralWordRu(n, "драм", "драма", "драмов");
+            string result = prefix + "Вы набираете " + n + " " + dramWord + " " + liqGen + " " + srcDecl + " в " + contAcc + ".";
+            return TryDistributeObservedColors(originalSrc, result);
+        }
+
+        private static string TryRepairSipFromSource(string plainSrc, string originalSrc, string current)
+        {
+            string s = plainSrc.Trim();
+            string prefix = "";
+            if (s.StartsWith(":: ", StringComparison.Ordinal)) { prefix = ":: "; s = s.Substring(3); }
+            if (!s.StartsWith("You take a sip of ", StringComparison.Ordinal)) return null;
+            var m = System.Text.RegularExpressions.Regex.Match(s,
+                @"^You take a sip of (?<liq>.+?) from (?<cont>.+?)\.(?<suf>.*)$",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+            if (!m.Success) return null;
+            string liqRaw = m.Groups["liq"].Value.Trim();
+            string liqRu = liqRaw.IndexOf("{{", StringComparison.Ordinal) >= 0
+                ? (HasLowerLatinProse(liqRaw) ? TranslateMarkup(liqRaw) : liqRaw)
+                : (ContainsCyrillic(liqRaw) && !HasLowerLatinProse(liqRaw) ? liqRaw : TranslateText(liqRaw, true));
+            string liqGen = DeclineRuMarkupAware(liqRu, MorphCase.Gen);
+            if (string.IsNullOrEmpty(liqGen)) liqGen = liqRu;
+            string contRaw = m.Groups["cont"].Value.Trim();
+            string contRu = contRaw;
+            if (!ContainsCyrillic(contRu)) contRu = TranslateText(contRu, true);
+            if (contRu == "Ваш фляга" || contRu == "ваш фляга") contRu = "вашей фляги";
+            else contRu = DeclineRuMarkupAware(contRu, MorphCase.Gen);
+            string result = prefix + "Вы делаете глоток " + liqGen + " из " + contRu + ".";
+            return TryDistributeObservedColors(originalSrc, result);
+        }
+
+        private static string TryRepairTakeFromSource(string plainSrc, string originalSrc, string current)
+        {
+            string s = plainSrc.Trim();
+            string prefix = "";
+            if (s.StartsWith(":: ", StringComparison.Ordinal)) { prefix = ":: "; s = s.Substring(3); }
+            if (!s.StartsWith("You take ", StringComparison.Ordinal)
+                && !System.Text.RegularExpressions.Regex.IsMatch(s, @"^Вы (?:подобрали|подбираете|взяли|бер[её]те) "))
+                return null;
+            if (s.StartsWith("You take a sip of ", StringComparison.Ordinal) || s.StartsWith("You take no damage", StringComparison.Ordinal)
+                || s.IndexOf("sip of", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("damage", StringComparison.OrdinalIgnoreCase) >= 0
+                || System.Text.RegularExpressions.Regex.IsMatch(s, @"^You take \d")) return null;
+            var m = System.Text.RegularExpressions.Regex.Match(s,
+                @"^(?:You take|Вы (?:подобрали|подбираете|взяли|бер[её]те)) (?<item>.+?) (?:from|из) (?<src>.+?)\.(?<suf>.*)$",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+            if (!m.Success) return null;
+            string itemRaw = m.Groups["item"].Value.Trim();
+            itemRaw = itemRaw.Replace("{{c|drillpoint}} arrow", "{{c|буровая}} стрела")
+                             .Replace("{{c|drillpoint}} стрелка", "{{c|буровая}} стрела")
+                             .Replace("{{c|drillpoint}} стрела", "{{c|буровая}} стрела")
+                             .Replace("drillpoint arrow", "буровая стрела")
+                             .Replace("drillpoint стрелка", "буровая стрела")
+                             .Replace("drillpoint стрела", "буровая стрела");
+            string itemRu;
+            if (itemRaw.IndexOf("{{", StringComparison.Ordinal) >= 0 || itemRaw.IndexOf("}}", StringComparison.Ordinal) >= 0)
+                itemRu = HasLowerLatinProse(itemRaw) ? TranslateMarkup(itemRaw) : itemRaw;
+            else
+                itemRu = (ContainsCyrillic(itemRaw) && !HasLowerLatinProse(itemRaw)) ? itemRaw : TranslateText(itemRaw, true);
+            itemRu = itemRu.Replace("{{c|drillpoint}} стрелка", "{{c|буровая}} стрела")
+                           .Replace("{{c|drillpoint}} стрела", "{{c|буровая}} стрела")
+                           .Replace("{{c|drillpoint}} arrow", "{{c|буровая}} стрела")
+                           .Replace("{{c|буровой}} стрелка", "{{c|буровая}} стрела")
+                           .Replace("{{c|буровой}} стрела", "{{c|буровая}} стрела")
+                           .Replace("буровой стрелка", "буровая стрела")
+                           .Replace("буровой стрела", "буровая стрела")
+                           .Replace("drillpoint стрелка", "буровая стрела")
+                           .Replace("drillpoint стрела", "буровая стрела")
+                           .Replace("drillpoint arrow", "буровая стрела")
+                           .Replace("{{c|drillpoint}}", "{{c|буровой}}");
+            string itemAcc = DeclineRuMarkupAware(itemRu, MorphCase.Acc);
+            if (string.IsNullOrEmpty(itemAcc)) itemAcc = itemRu;
+            string srcRaw = m.Groups["src"].Value.Trim();
+            string srcRu = srcRaw;
+            if (!ContainsCyrillic(srcRu)) srcRu = TranslateText(srcRu, true);
+            srcRu = DeclineRuPhraseWithTail(srcRu, MorphCase.Gen);
+            string result = prefix + "Вы подбираете " + itemAcc + " из " + srcRu + ".";
+            return TryDistributeObservedColors(originalSrc, result);
+        }
+
+        private static string TryRepairPassByFromSource(string plainSrc, string originalSrc, string current)
+        {
+            string s = plainSrc.Trim();
+            string prefix = "";
+            if (s.StartsWith(":: ", StringComparison.Ordinal)) { prefix = ":: "; s = s.Substring(3); }
+            if (!s.StartsWith("You pass by ", StringComparison.Ordinal)) return null;
+            if (originalSrc != null && originalSrc.IndexOf("{{", StringComparison.Ordinal) >= 0) return null;
+            string list = s.Substring("You pass by ".Length).Trim();
+            if (list.EndsWith(".", StringComparison.Ordinal)) list = list.Substring(0, list.Length - 1);
+            list = StripMarkupToPlain(list);
+            list = System.Text.RegularExpressions.Regex.Replace(list, @"\band\b", "и", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            while (list.Contains("  ")) list = list.Replace("  ", " ");
+            string[] rawItems = list.Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries);
+            var items = new List<string>();
+            bool conjunctionLast = false;
+            string lastItem = null;
+            for (int i = 0; i < rawItems.Length; i++)
+            {
+                string it = rawItems[i].Trim();
+                if (it.StartsWith("и ", StringComparison.Ordinal) && i == rawItems.Length - 1)
+                {
+                    conjunctionLast = true;
+                    it = it.Substring(2).Trim();
+                }
+                if (it.Length == 0) continue;
+                string dec = DeclineRuSimplePhrase(it, MorphCase.Gen);
+                if (string.IsNullOrEmpty(dec)) dec = it;
+                dec = dec.Replace("какой-то мусора", "какого-то мусора");
+                if (it == "ведьмино дерево") dec = "ведьмина дерева";
+                if (conjunctionLast && i == rawItems.Length - 1) lastItem = dec;
+                else items.Add(dec);
+            }
+            if (lastItem == null && items.Count == 0) return null;
+            string body = items.Count > 0 ? string.Join(", ", items.ToArray()) : "";
+            if (lastItem != null)
+                body = body.Length > 0 ? body + " и " + lastItem : lastItem;
+            string result = prefix + "Вы проходите мимо " + body + ".";
+            return TryDistributeObservedColors(originalSrc, result);
+        }
+
+        private static string RepairFromObservedSource(string source, string text)
+        {
+            if (string.IsNullOrEmpty(source)) return text;
+            string plain = StripObservedColorTags(source);
+            string built = TryRepairCollectFromSource(plain, source, text);
+            if (!string.IsNullOrEmpty(built)) return built;
+            built = TryRepairSipFromSource(plain, source, text);
+            if (!string.IsNullOrEmpty(built)) return built;
+            built = TryRepairTakeFromSource(plain, source, text);
+            if (!string.IsNullOrEmpty(built)) return built;
+            if (text != null && (text.IndexOf(" and ", StringComparison.Ordinal) >= 0
+                || text.IndexOf("You pass by", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("{{lacquered", StringComparison.Ordinal) >= 0
+                || text.IndexOf("{{snail-encrusted", StringComparison.Ordinal) >= 0))
+            {
+                built = TryRepairPassByFromSource(plain, source, text);
+                if (!string.IsNullOrEmpty(built)) return built;
+            }
+            return text;
+        }
+
+        private static string RepairLevelUpRewards(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            if (text.IndexOf("You gain", StringComparison.OrdinalIgnoreCase) < 0
+                && text.IndexOf("очк.", StringComparison.OrdinalIgnoreCase) < 0
+                && text.IndexOf("Очки здоровья", StringComparison.Ordinal) < 0
+                && text.IndexOf("Очки навыков", StringComparison.Ordinal) < 0
+                && text.IndexOf("Очки мутаций", StringComparison.Ordinal) < 0) return text;
+            string amt = @"(?<amt>\{\{[^{}]+\}\}|<color=[^>]+>[^<]*</color>|&[A-Za-z]?\d+&[A-Za-z]?|\d+)";
+            string[] lines = text.Split(new[] { '\n' });
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (line.IndexOf("gain", StringComparison.OrdinalIgnoreCase) < 0
+                    && line.IndexOf("получаете", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                line = System.Text.RegularExpressions.Regex.Replace(line,
+                    @"(?<pre>[^\n]*?)(?:You gain|Вы получаете)\s*" + amt + @"\s*(?:Hit Points|Очки здоровья|Очков здоровья|Очка здоровья|Очко здоровья)",
+                    m => m.Groups["pre"].Value + "Вы получаете " + m.Groups["amt"].Value + " " + NumeralWordRuFromToken(m.Groups["amt"].Value, "очко здоровья", "очка здоровья", "очков здоровья"));
+                line = System.Text.RegularExpressions.Regex.Replace(line,
+                    @"(?<pre>[^\n]*?)(?:You gain|Вы получаете)\s*" + amt + @"\s*(?:Skill Points|Очки навыков|Очков навыков|Очка навыков|Очко навыка|очк\.\s*навыков|очк\.\s*навыка)",
+                    m => m.Groups["pre"].Value + "Вы получаете " + m.Groups["amt"].Value + " " + NumeralWordRuFromToken(m.Groups["amt"].Value, "очко навыка", "очка навыков", "очков навыков"));
+                line = System.Text.RegularExpressions.Regex.Replace(line,
+                    @"(?<pre>[^\n]*?)(?:You gain|Вы получаете)\s*" + amt + @"\s*(?:Mutation Points?|Очки мутаций|Очков мутаций|Очка мутаций|Очко мутации|очк\.\s*мутации)",
+                    m => m.Groups["pre"].Value + "Вы получаете " + m.Groups["amt"].Value + " " + NumeralWordRuFromToken(m.Groups["amt"].Value, "очко мутации", "очка мутаций", "очков мутаций"));
+                line = System.Text.RegularExpressions.Regex.Replace(line,
+                    @"(?<pre>[^\n]*?)(?:You gain|Вы получаете)\s*" + amt + @"\s*(?:Attribute Points?|Очки атрибутов|Очков атрибутов|Очка атрибутов|Очко атрибута|очк\.\s*атрибута)",
+                    m => m.Groups["pre"].Value + "Вы получаете " + m.Groups["amt"].Value + " " + NumeralWordRuFromToken(m.Groups["amt"].Value, "очко атрибута", "очка атрибутов", "очков атрибутов"));
+                lines[i] = line;
+            }
+            return string.Join("\n", lines);
+        }
+
+        private static string RepairYouSeeOutput(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            if (text.IndexOf("You see", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("You see{{", "Вы видите {{");
+                if (text.IndexOf("You see", StringComparison.Ordinal) >= 0)
+                    text = System.Text.RegularExpressions.Regex.Replace(text, @"You see(?=\s|$)", "Вы видите");
+            }
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\.\s+и останавливаетесь", " и останавливаетесь");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\.\s+и прекращаете", " и прекращаете");
+            if (text.IndexOf("Вы видите", StringComparison.Ordinal) >= 0)
+            {
+                text = System.Text.RegularExpressions.Regex.Replace(text,
+                    @"(?<pre>(?::: )?(?:<[^>]+>)*Вы видите )(?<what>.+?)(?<dir>\s+(?:на|в|с|к)\s+[А-Яа-яЁё\-]+(?:\s+[А-Яа-яЁё\-]+)?)(?<tail>\s+и\s+(?:останавливаетесь|прекращаете[^.!?]*))",
+                    m =>
+                    {
+                        string what = m.Groups["what"].Value;
+                        // Уже переведённая разметка ({{g|...}}, <color=...>) пришла из паттерна
+                        // в правильном падеже; повторное склонение превращало «эквимакса» в «эквимаксу».
+                        if (what.IndexOf("{{", StringComparison.Ordinal) >= 0 || what.IndexOf('<') >= 0)
+                            return m.Value;
+                        // Pattern output already contains an accusative ("эквимакса",
+                        // "сегментированного веселяка"). Declining it again turned
+                        // "эквимакса" into "эквимаксу"; only fix legacy nominative output.
+                        int firstSpace = what.IndexOf(' ');
+                        string firstWord = firstSpace > 0 ? what.Substring(0, firstSpace) : what;
+                        if (!MorphologyService.IsNominativeWord(firstWord))
+                            return m.Value;
+                        string dec = DeclineRuForSee(what, MorphCase.Acc);
+                        if (string.IsNullOrEmpty(dec)) dec = what;
+                        return m.Groups["pre"].Value + dec + m.Groups["dir"].Value + m.Groups["tail"].Value;
+                    });
+            }
+            return text;
+        }
+
+        private static string RepairWeaponPossessives(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf("урон", StringComparison.OrdinalIgnoreCase) < 0) return text;
+            return System.Text.RegularExpressions.Regex.Replace(text,
+                @"(?<pre>урон(?:а|у|ом|е)?\s+)(?<poss>its|his|her|their|его|её|ее|их)\s+(?<part>fangs|claw|bite|frond|fist|клыки|коготь|укус|вайя|кулак)\b",
+                m =>
+                {
+                    string possRaw = m.Groups["poss"].Value.ToLowerInvariant();
+                    string possRu = possRaw == "her" ? "её" : possRaw == "their" ? "их" : (possRaw == "её" || possRaw == "ее") ? "её" : possRaw == "их" ? "их" : "его";
+                    string p = m.Groups["part"].Value.ToLowerInvariant();
+                    string ins;
+                    if (p == "fangs" || p == "клыки") ins = "клыками";
+                    else if (p == "claw" || p == "коготь") ins = "когтем";
+                    else if (p == "bite" || p == "укус") ins = "укусом";
+                    else if (p == "frond" || p == "вайя") ins = "вайей";
+                    else ins = "кулаком";
+                    return m.Groups["pre"].Value + possRu + " " + ins;
+                });
+        }
+
+        private static bool IsOnlyFormattingMarkup(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return true;
+            string stripped = System.Text.RegularExpressions.Regex.Replace(
+                value, @"<[^>]*>|&[A-Za-z]|\^[A-Za-z]", "");
+            for (int i = 0; i < stripped.Length; i++)
+                if (char.IsLetterOrDigit(stripped[i])) return false;
+            return true;
+        }
+
+        private static bool HasUnbalancedColorTags(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.IndexOf("<color", StringComparison.Ordinal) < 0
+                && value.IndexOf("</color>", StringComparison.Ordinal) < 0) return false;
+            int open = 0, close = 0;
+            int pos = 0;
+            while ((pos = value.IndexOf("<color", pos, StringComparison.Ordinal)) >= 0) { open++; pos += 6; }
+            pos = 0;
+            while ((pos = value.IndexOf("</color>", pos, StringComparison.Ordinal)) >= 0) { close++; pos += 8; }
+            return open != close;
+        }
+
+        private static string BalanceColorTags(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf("<color", StringComparison.Ordinal) < 0) return text;
+            int open = 0, close = 0;
+            var ms = System.Text.RegularExpressions.Regex.Matches(text, @"<color(?:=[^>]*)?>|</color>");
+            for (int i = 0; i < ms.Count; i++)
+            {
+                if (ms[i].Value.StartsWith("</", StringComparison.Ordinal)) close++;
+                else open++;
+            }
+            if (open > close)
+            {
+                var sb = new StringBuilder(text);
+                for (int i = 0; i < open - close; i++) sb.Append("</color>");
+                return sb.ToString();
+            }
+            return text;
+        }
+
+        private static string RepairObservedGameplayText(string source, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            try
+            {
+                text = RepairKnownMistranslations(text);
+                text = RepairFromObservedSource(source, text);
+                text = RepairLevelUpRewards(text);
+                text = RepairYouSeeOutput(text);
+                text = RepairWeaponPossessives(text);
+                text = RepairMiscObserved(text);
+                text = BalanceColorTags(text);
+            }
+            catch (Exception ex)
+            {
+                LogError("[RussianLocalization] Observed repair failed: " + ex.Message);
+            }
+            return text;
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex PairGloveRegex =
+            new System.Text.RegularExpressions.Regex(@"пара (?<adj>[а-яё-]+(?:ых|их)) перчатки(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex PairOfAccRegex =
+            new System.Text.RegularExpressions.Regex(@"\bпаира оф\s+", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex PairOfInsRegex =
+            new System.Text.RegularExpressions.Regex(@"\bпаиром оф\s+", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex PairOfNomRegex =
+            new System.Text.RegularExpressions.Regex(@"\bпаир оф\s+", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex BloodyNounRegex =
+            new System.Text.RegularExpressions.Regex(@"окровавленного (?<n>труп|крис|сланец)(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex BloodyKrisRegex =
+            new System.Text.RegularExpressions.Regex(@"окровавленного пустынного крис(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex BloodyStairsRegex =
+            new System.Text.RegularExpressions.Regex(@"окровавленной лестница(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex LeadingArticleRegex =
+            new System.Text.RegularExpressions.Regex(@"^(?<lead>\s*)(?:a|an)\s+(?=(?:\{\{[^{}]*\}\}\s*)?[А-Яа-яЁё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex FriendsRegex =
+            new System.Text.RegularExpressions.Regex(@"\bfriends\b",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex FriendRegex =
+            new System.Text.RegularExpressions.Regex(@"\bfriend\b",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex BloodyAdjNounRegex =
+            new System.Text.RegularExpressions.Regex(@"окровавленного (?<adj>[а-яё-]+)ый (?<noun>крис|труп|сланец)(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex CompassSRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<![а-яё])с (?<dir>северо-востоком|северо-западом|юго-востоком|юго-западом|севером|югом|востоком|западом)(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex SteepleHonorRegex =
+            new System.Text.RegularExpressions.Regex(@"В честь (?<name>[^'\r\n]+?)'s они lit the steeple fires\.",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex SteepleNameRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<name>[А-Яа-яЁёA-Za-z-]+)'s они lit the steeple fires\.",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex GrafOmonporchRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<![А-Яа-яЁё])граф Омонпорч(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex GrafUpOmonporchRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<![А-Яа-яЁё])Граф Омонпорч(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex GrafomOmonporchRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<![А-Яа-яЁё])графом Омонпорч(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex GrafomUpOmonporchRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<![А-Яа-яЁё])Графом Омонпорч(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex SunMoonMaskRegex =
+            new System.Text.RegularExpressions.Regex(@"\{\{sun\|[^}]+\}\}\s+и\s+\{\{moon\|[^}]+\}\}\s+маска",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex DateMonthRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<=\b)\d{1,2}\s+(?:январь|февраль|март|апрель|май|июнь|июль|август|сентябрь|октябрь|ноябрь|декабрь)\s+\d{4}",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex QuestionDotRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<=[А-Яа-яЁё])\?\.(?=\s|$)",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex ExclamationDotRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<=[А-Яа-яЁё])!\.(?=\s|$)",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex AgainstDigitsRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<=\d)\s+против(?:ов)?\.?\s+(?=\d)",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex MimoSundukRegex =
+            new System.Text.RegularExpressions.Regex(@"\bмимо сундук(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex IzSundukRegex =
+            new System.Text.RegularExpressions.Regex(@"\bиз сундук(?![а-яё])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex LovesickRegex =
+            new System.Text.RegularExpressions.Regex(@"\blovesick\b",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex ReputationToRegex =
+            new System.Text.RegularExpressions.Regex(@"репутация с &C(?<f>[^&]+)&y уменьшена на &R(?<n>-?\d+)&y to &R(?<m>-?\d+)&y",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex IzVodosbornikRegex =
+            new System.Text.RegularExpressions.Regex(@"из водосборник(?![а-яёА-ЯЁ])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex IzVazaRegex =
+            new System.Text.RegularExpressions.Regex(@"из ваза(?![а-яёА-ЯЁ])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex IzGrudnayaRegex =
+            new System.Text.RegularExpressions.Regex(@"из грудная клетка(?![а-яёА-ЯЁ])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex MonkeyBraidRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<=[А-Яа-яЁё])monkey braid",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex YouSlewRegex =
+            new System.Text.RegularExpressions.Regex(@"\bYou slew\b",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex GlueBeforeMarkupRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<=[А-Яа-яЁё])(?=\{\{[A-Za-z0-9_&|]+\|)",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        private static readonly System.Text.RegularExpressions.Regex CloseBraceAdjRegex =
+            new System.Text.RegularExpressions.Regex(@"(\}\})([А-ЯЁ])",
+                System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        private static string RepairKnownMistranslations(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+
+            // --- Resistance tooltips: complete partially translated lines and dynamic base values ---
+            text = text.Replace("Your {{W|Heat Resist}}", "Ваше {{W|Сопротивление жару}}")
+                       .Replace("Ваш {{W|Сопротивление жару}}", "Ваше {{W|Сопротивление жару}}")
+                       .Replace("Ваш {{W|Сопротивление жаре}}", "Ваше {{W|Сопротивление жару}}")
+                       .Replace("Your {{W|Cold Resist}}", "Ваше {{W|Сопротивление холоду}}")
+                       .Replace("Ваш {{W|Сопротивление холоду}}", "Ваше {{W|Сопротивление холоду}}")
+                       .Replace("Your {{W|Electrical Resist}}", "Ваше {{W|Сопротивление электричеству}}")
+                       .Replace("Ваш {{W|Сопротивление электричеству}}", "Ваше {{W|Сопротивление электричеству}}")
+                       .Replace("Your {{W|Acid Resist}}", "Ваше {{W|Сопротивление кислоте}}")
+                       .Replace("Ваш {{W|Сопротивление кислоте}}", "Ваше {{W|Сопротивление кислоте}}")
+                       .Replace("determines how much heat damage you ablate and how insulated you are from effects that increase your temperature.",
+                                "определяет, сколько теплового урона вы поглощаете и насколько защищены от эффектов, повышающих вашу температуру.")
+                       .Replace("At 100, you are immune to heat damage and your temperature cannot be increased.",
+                                "При 100 вы невосприимчивы к тепловому урону, и вашу температуру нельзя повысить.")
+                       .Replace("Your base heat resistance is ", "Базовое сопротивление жару: ")
+                       .Replace("determines how much cold damage you ablate and how insulated you are from effects that reduce your temperature.",
+                                "определяет, сколько урона холодом вы поглощаете и насколько защищены от эффектов, понижающих вашу температуру.")
+                       .Replace("At 100, you are immune to cold damage and your temperature cannot be reduced.",
+                                "При 100 вы невосприимчивы к урону холодом, и вашу температуру нельзя понизить.")
+                       .Replace("Your base cold resistance is ", "Базовое сопротивление холоду: ")
+                       .Replace("determines how much electrical damage you ablate and how resistive you are to electric current.",
+                                "определяет, сколько электрического урона вы поглощаете и насколько устойчивы к электрическому току.")
+                       .Replace("At 100, you are immune to electrical damage and you do not conduct electricity.",
+                                "При 100 вы невосприимчивы к электрическому урону и не проводите электричество.")
+                       .Replace("Your base electric resistance is ", "Базовое сопротивление электричеству: ")
+                       .Replace("Your base electrical resistance is ", "Базовое сопротивление электричеству: ")
+                       .Replace("determines how much acid damage you ablate.",
+                                "определяет, сколько урона кислотой вы поглощаете.")
+                       .Replace("At 100, you are immune to acid damage.",
+                                "При 100 вы невосприимчивы к урону кислотой.")
+                       .Replace("Your base acid resistance is ", "Базовое сопротивление кислоте: ");
+
+            // --- "blood-stained" partial word-by-word translations ---
+            text = text.Replace("окровавленныхой", "окровавленных");
+            text = text.Replace("крови-запятнанные", "окровавленные")
+                       .Replace("крови-запятнанных", "окровавленных")
+                       .Replace("крови-запятнанными", "окровавленными")
+                       .Replace("крови-запятнанным", "окровавленным")
+                       .Replace("крови-запятнанный", "окровавленный")
+                       .Replace("крови-запятнанная", "окровавленная")
+                       .Replace("крови-запятнанное", "окровавленное")
+                       .Replace("крови-запятнанной", "окровавленной")
+                       .Replace("крови-запятнанного", "окровавленного")
+                       .Replace("крови-запятнанную", "окровавленную")
+                       .Replace("крови-запятнан", "окровавлен");
+            text = text.Replace("кровь-запятнанные", "окровавленные")
+                       .Replace("кровь-запятнанных", "окровавленных")
+                       .Replace("кровь-запятнанными", "окровавленными")
+                       .Replace("кровь-запятнанным", "окровавленным")
+                       .Replace("кровь-запятнанный", "окровавленный")
+                       .Replace("кровь-запятнанная", "окровавленная")
+                       .Replace("кровь-запятнанное", "окровавленное")
+                       .Replace("кровь-запятнанной", "окровавленной")
+                       .Replace("кровь-запятнанного", "окровавленного")
+                       .Replace("кровь-запятнанную", "окровавленную")
+                       .Replace("кровь-запятнан", "окровавлен");
+            text = text.Replace("pair of окровавленные перчатки из кабаньей кожи", "пара окровавленных перчаток из кабаньей кожи")
+                       .Replace("пара окровавленные перчатки из кабаньей кожи", "пара окровавленных перчаток из кабаньей кожи");
+            text = PairGloveRegex.Replace(text, m => "пара " + m.Groups["adj"].Value + " перчаток");
+            text = PairOfAccRegex.Replace(text, "пары ");
+            text = PairOfInsRegex.Replace(text, "парой ");
+            text = PairOfNomRegex.Replace(text, "пара ");
+            text = text.Replace("пары окровавленные перчатки из кабаньей кожи", "пары окровавленных перчаток из кабаньей кожи")
+                       .Replace("пара окровавленные перчатки из кабаньей кожи", "пара окровавленных перчаток из кабаньей кожи")
+                       .Replace("пары кровь-запятнанные перчатки из кабаньей кожи", "пары окровавленных перчаток из кабаньей кожи")
+                       .Replace("пара кровь-запятнанные перчатки из кабаньей кожи", "пара окровавленных перчаток из кабаньей кожи")
+                       .Replace("пары крови-запятнанные перчатки из кабаньей кожи", "пары окровавленных перчаток из кабаньей кожи");
+            text = BloodyNounRegex.Replace(text,
+                m => "окровавленного " + (m.Groups["n"].Value == "труп" ? "трупа" : m.Groups["n"].Value == "крис" ? "криса" : "сланца"));
+            text = BloodyKrisRegex.Replace(text, "окровавленного пустынного криса");
+            text = BloodyStairsRegex.Replace(text, "окровавленной лестницы");
+
+            // --- leftover English article before already-Russian generated names ---
+            text = LeadingArticleRegex.Replace(text, "${lead}");
+
+            // --- placeholder residue: game substitutes =player.formalAddressTerm= with English "friend" ---
+            if (text.IndexOf("friend", StringComparison.OrdinalIgnoreCase) >= 0 && ContainsCyrillic(text))
+            {
+                text = FriendsRegex.Replace(text, m => char.IsUpper(m.Value[0]) ? "Друзья" : "друзья");
+                text = FriendRegex.Replace(text, m => char.IsUpper(m.Value[0]) ? "Друг" : "друг");
+            }
+
+            // --- combat/grammar leftovers observed in the logs ---
+            text = text.Replace("из противные пшеницы", "из противной пшеницы");
+            text = text.Replace("Гробница Пожирателей состоят", "Гробница Пожирателей состоит");
+            text = text.Replace("Пусть удача благосклонны к вам", "Пусть удача благоволит вам");
+            text = text.Replace("Помошчь", "Помощь").Replace("Pomoshchь", "Помощь").Replace("Pomoshch", "Помощь").Replace("{{W|}}ктивировать", "{{W|А}}ктивировать");
+            text = text.Replace("Омонпорчаа", "Омонпорча").Replace("Страж Ярме убили Мехмет", "Страж Ярме убила Мехмета");
+            text = text.Replace("Отшельник в броне из лома ис энгагед ин ханд-то-ханд комбат и ис тоо буси то хаве а конверсатион с выом.", "Отшельник в броне из лома участвует в рукопашном бою и слишком занят, чтобы разговаривать с вами.");
+            // Second-pass declension repairs for generated pass-by / take messages.
+            text = text.Replace("какой-то мусора", "какого-то мусора")
+                       .Replace("какого-то солончаковой топи", "какой-то солончаковой топи")
+                       .Replace("какое-то солончаковая топь", "какая-то солончаковая топь")
+                       .Replace("к запасу здоровьям", "к запасу здоровья")
+                       .Replace("к запасу здоровьем", "к запасу здоровья");
+            text = BloodyAdjNounRegex.Replace(text,
+                m => "окровавленного " + m.Groups["adj"].Value + "ого " + (m.Groups["noun"].Value == "труп" ? "трупа" : m.Groups["noun"].Value == "крис" ? "криса" : "сланца"));
+            text = CompassSRegex.Replace(text,
+                m =>
+                {
+                    string d = m.Groups["dir"].Value;
+                    string g = d == "северо-востоком" ? "северо-востока" : d == "северо-западом" ? "северо-запада" : d == "юго-востоком" ? "юго-востока" : d == "юго-западом" ? "юго-запада" : d == "севером" ? "севера" : d == "югом" ? "юга" : d == "востоком" ? "востока" : "запада";
+                    return "с " + g;
+                });
+            text = text.Replace("Вы положили {{c|металлический в складном стуле}}.", "Вы роняете {{c|металлический складной стул}}.");
+            text = text.Replace("Если ты этого хочешь, у меня есть то, что ты хочешь", "Если тебе это нужно, у меня есть то, что тебе нужно")
+                       .Replace("Если ты этого хочешь, я получил то, что ты хочешь", "Если тебе это нужно, у меня есть то, что тебе нужно");
+            text = text.Replace("Ах, я-живу и пью", "Ах, ж-живи и пей")
+                       .Replace("Спасибо. Прощание.", "Спасибо. Прощай.")
+                       .Replace("Новоотец! Смотреть", "Новоотец! Смотри")
+                       .Replace("Жажда. Вода. Напиток.", "Жажда. Вода. Пей.")
+                       .Replace("Я разорю твое юное сердце", "Я растерзаю твоё юное сердце");
+            text = text.Replace("Боиоboo's", "Боиобоо").Replace("Боиоboo", "Боиобоо");
+            if (text.IndexOf("lit the steeple fires", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                text = SteepleHonorRegex.Replace(text, "В честь ${name} они зажгли огни на шпилях.");
+                text = SteepleNameRegex.Replace(text, "В честь ${name} они зажгли огни на шпилях.");
+                text = text.Replace("s они lit the steeple fires.", " они зажгли огни на шпилях.");
+                text = text.Replace("они lit the steeple fires.", "они зажгли огни на шпилях.");
+            }
+            text = text.Replace("страховые эффекты", "эффекты страха")
+                       .Replace("Ним Руда", "Нима Руда")
+                       .Replace("участковый штурман", "навигатор района")
+                       .Replace("ослепить щеку", "ослепительная щека")
+                       .Replace("переработочный костюм", "костюм для переработки")
+                       .Replace("форте мордоцапов", "форт мордоцапов");
+            text = GrafOmonporchRegex.Replace(text, "граф Омонпорча");
+            text = GrafUpOmonporchRegex.Replace(text, "Граф Омонпорча");
+            text = text.Replace("графом Омонпорчаем", "графом Омонпорчем")
+                       .Replace("Графом Омонпорчаем", "Графом Омонпорчем")
+                       .Replace("графом Омонпорча", "графом Омонпорчем")
+                       .Replace("Графом Омонпорча", "Графом Омонпорчем");
+            text = GrafomUpOmonporchRegex.Replace(text, "Графом Омонпорча");
+            text = SunMoonMaskRegex.Replace(text, "маска {{sun|солнца}} и {{moon|луны}}");
+            // Months in full dates must be genitive: "27 август 2026" -> "27 августа 2026".
+            text = DateMonthRegex.Replace(text,
+                m =>
+                {
+                    string v = m.Value;
+                    string[] parts = v.Split(' ');
+                    string mon = parts[1].ToLowerInvariant();
+                    string g = mon == "январь" ? "января" : mon == "февраль" ? "февраля" : mon == "март" ? "марта" : mon == "апрель" ? "апреля" : mon == "май" ? "мая" : mon == "июнь" ? "июня" : mon == "июль" ? "июля" : mon == "август" ? "августа" : mon == "сентябрь" ? "сентября" : mon == "октябрь" ? "октября" : mon == "ноябрь" ? "ноября" : "декабря";
+                    return parts[0] + " " + g + " " + parts[2];
+                });
+            text = QuestionDotRegex.Replace(text, "?");
+            text = ExclamationDotRegex.Replace(text, "!");
+            text = text.Replace("~.", "~");
+            text = text.Replace("Полное издание: Полное издание", "Полное издание");
+            text = text.Replace("\\н", "\n").Replace("\\т", "\t");
+            text = AgainstDigitsRegex.Replace(text, " против ");
+            text = MimoSundukRegex.Replace(text, "мимо сундука");
+            text = IzSundukRegex.Replace(text, "из сундука");
+            text = text.Replace("основание ранг to", "базовый ранг до");
+            text = text.Replace("Жирные колосья", "Жирные лозолепёшки");
+            text = text.Replace("Сам собрал — сам оставил.", "Что соберёшь — то твоё.");
+            return text;
+        }
+
+        private static string RepairMiscObserved(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            text = text.Replace("Бабоёбоко", "Бабойобоко");
+            text = text.Replace("Бамальчикобоко", "Бабойобоко");
+            text = text.Replace("БАбоиобoko", "Бабойобоко").Replace("БАboyoboko", "Бабойобоко")
+                .Replace("БАбоиобоко", "Бабойобоко").Replace("Бабоиобoko", "Бабойобоко")
+                .Replace("Baбоиобoko", "Бабойобоко").Replace("БАboиобoko", "Бабойобоко");
+            text = text.Replace("лЛюбовная тосканесс", "lovesickness").Replace("лЛюбовная тоскаness", "lovesickness")
+                .Replace("lЛюбовная тосканесс", "lovesickness").Replace("lЛюбовная тоскаness", "lovesickness");
+            text = text.Replace("с Этим хозяином из Дестинеды Компасса", "с Этом, хозяином из Дестинеды Компасса");
+            text = text.Replace("{{C|козлолюда}}", "{{C|козлолюдей}}");
+            text = text.Replace("из Кьякукия", "из Кьякукьи");
+            text = text.Replace("за разрушением", "за разрушение");
+            text = text.Replace("за подслушивой ихой тайными церемониями", "за подслушивание их тайных церемоний");
+            text = text.Replace("землегрыз-матрона и почитатель", "матрона-землегрыз и почитательница");
+            text = text.Replace("Бабойобоко (покрытый улитками)", "Бабойобоко (покрытая улитками)");
+            text = text.Replace("боевая молотый", "боевой молот").Replace("боевую молотый", "боевой молот");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"Козлолюдю Юртварден(?![а-яё])", "Козлолюдю Юртвардену");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"(?<!\.)\.\.(?!\.)", "…");
+            text = text.Replace("свернутый ребристый шнур, который парит и колеблет воздух с помощью магнитной силы", "комковатый шнур с плавниками, который парит и перебирает воздух магнитной силой");
+            text = text.Replace("о которой него умалчивает", "о которой она умалчивает");
+            text = text.Replace("о которой его умалчивает", "о которой она умалчивает");
+            text = text.Replace("о которой оно умалчивает", "о которой она умалчивает");
+            text = text.Replace("броня вашей ", "броню вашей ");
+            text = text.Replace("манипулятором.!", "манипулятором!");
+            text = text.Replace("Тысяча членистых лапок-щетинок перебирают, перетаскивая S-образное существо по земле. Его хитиновые диски заостряются до острия пера пучками вдоль спины, их сотнями больше, чем даже ног.",
+                "Тысяча мелких жуков, стрекоча и пошатываясь, тащит по земле S-образную тварь. Хитиновые пластинки на спине стягиваются в пучки острых игл: их на сотни больше, чем ног.");
+            text = System.Text.RegularExpressions.Regex.Replace(text,
+                @"к чему-то, что находится к ([а-яё-]+) от (её|его|их)",
+                m => "к чему-то, что находится к " + m.Groups[1].Value + " от " + (m.Groups[2].Value == "её" ? "неё" : m.Groups[2].Value == "его" ? "него" : "них"));
+            text = System.Text.RegularExpressions.Regex.Replace(text,
+                @"\+\{\{rules\|20\}\} бонусное очко здоровья", "+{{rules|20}} бонусных очков здоровья");
+            if (text.IndexOf("Вы видите, как.", StringComparison.Ordinal) >= 0)
+                text = System.Text.RegularExpressions.Regex.Replace(text, @"Вы видите, как\.(?=\s|$)", "Вы видите, как");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"…\.+", "…");
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"…</color>\.(?=\s|$)", "…</color>");
+            text = text.Replace("Этоые местоположения из медовых источников", "местоположения медовых источников");
+            text = text.Replace("Этоые ", "").Replace("Этоые", "");
+            text = text.Replace("Сида мира", "Сид мира").Replace("Сиды мира", "Сид мира").Replace("Мировое семя", "Сид мира");
+            text = text.Replace("Oropur II", "Оропур II").Replace("Горе Qappur", "Горе Каппура");
+            text = text.Replace("секта из Горе", "секта Горе");
+            text = text.Replace("нет цифровые клавиатуры", "нет цифровой клавиатуры");
+            text = text.Replace("о местоположение", "о местоположении");
+            text = text.Replace("местоположении торговцы ихором", "местоположении торговцев ихором");
+            text = text.Replace("ichor merchants", "торговцев ихором");
+            text = text.Replace("мокрый ы", "мокрых");
+            text = text.Replace("набор {{B|мокрой}} {{Y|кости}}", "набор {{B|мокрых}} {{Y|костей}}");
+            text = text.Replace("набор {{B|мокрый}} {{Y|кости}}", "набор {{B|мокрых}} {{Y|костей}}");
+            text = text.Replace("набор {{B|мокрые}} {{Y|кости}}", "набор {{B|мокрых}} {{Y|костей}}");
+            text = text.Replace("набор {{B|мокрых}} {{Y|кости}}", "набор {{B|мокрых}} {{Y|костей}}");
+            text = text.Replace("набор{{B|мокрых}} {{Y|кости}}", "набор {{B|мокрых}} {{Y|костей}}");
+            text = text.Replace("набор{{B|мокрых}} {{Y|костей}}", "набор {{B|мокрых}} {{Y|костей}}");
+            text = text.Replace("набор{{Y|кости}}", "набор {{Y|костей}}");
+            text = text.Replace("набор кости", "набор костей");
+            // Не трогаем служебный ключ разметки {{lovesickness|...}} — иначе он
+            // превращается в «лЛюбовная тосканесс» и ломает стиль.
+            text = text.Replace("{{lovesickness|", "{{LSTAG|");
+            text = LovesickRegex.Replace(text, "Любовная тоска");
+            text = text.Replace("ovesick", "Любовная тоска");
+            text = text.Replace("{{LSTAG|", "{{lovesickness|");
+            text = text.Replace("в паутина", "в паутине");
+            text = text.Replace("мимо какой-то мусора", "мимо какого-то мусора");
+            text = text.Replace("мимо ведьмина дерево", "мимо ведьмина дерева");
+            text = text.Replace("Ваш репутация", "Ваша репутация");
+            text = text.Replace("Ваш {{W|Сила воли}}", "Ваша {{W|Сила воли}}").Replace("Ваш {{W|Воля}}", "Ваша {{W|Воля}}");
+            text = ReputationToRegex.Replace(text,
+                m =>
+                {
+                    string fac = MorphologyService.Decline(m.Groups["f"].Value, MorphCase.Ins);
+                    if (string.IsNullOrEmpty(fac)) fac = m.Groups["f"].Value;
+                    return "репутация с &C" + fac + "&y снизилась на &R" + m.Groups["n"].Value + "&y до &R" + m.Groups["m"].Value + "&y";
+                });
+            text = text.Replace("Вы подобрали sip of", "Вы делаете глоток ");
+            text = text.Replace("Вы делаете глоток пресные воды", "Вы делаете глоток пресной воды");
+            text = text.Replace("из Вашего фляга", "из вашей фляги");
+            text = IzVodosbornikRegex.Replace(text, "из водосборника");
+            text = IzVazaRegex.Replace(text, "из вазы");
+            text = IzGrudnayaRegex.Replace(text, "из грудной клетки");
+            text = text.Replace("in your бурдюк and фляга", "в бурдюк и флягу");
+            text = text.Replace("in your флягаs", "в фляги");
+            text = text.Replace("in your фляга", "в флягу");
+            text = text.Replace("in your бурдюк", "в бурдюк");
+            text = MonkeyBraidRegex.Replace(text, " обезьянья коса");
+            text = text.Replace("monkey braid", "обезьянья коса");
+            text = text.Replace("}}обезьянья коса", "}} обезьянья коса");
+            text = text.Replace("альбинособезьянья", "альбинос обезьянья");
+            text = text.Replace("You slew{{", "Ты убил {{");
+            text = YouSlewRegex.Replace(text, "Ты убил");
+            text = text.Replace("fails to penetrate your armor", "не пробивает вашу броню");
+            text = GlueBeforeMarkupRegex.Replace(text, " ");
+            text = CloseBraceAdjRegex.Replace(text, "$1 $2");
+            text = text.Replace("ржавый Красная", "ржавая Красная").Replace("ржавый красная", "ржавая красная");
+            text = text.Replace("в ярость эквимакс", "в ярость эквимакса");
+            text = text.Replace("кровавой Козлолюди Юртвардена", "кровавого Козлолюдя Юртвардена");
+            text = text.Replace("кровавой Козлолюди Юртварден", "кровавого Козлолюдя Юртвардена");
+            text = text.Replace("stairways leading downward nearby", "лестницы, ведущие вниз поблизости");
+            text = TransliterateColorNameMarkup(text);
+            return text;
+        }
+
+        private static string TransliterateColorNameMarkup(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf("{{M|", StringComparison.Ordinal) < 0) return text;
+            try
+            {
+                return System.Text.RegularExpressions.Regex.Replace(text, @"\{\{M\|(?<inner>[^{}]*)\}\}", m =>
+                {
+                    string inner = m.Groups["inner"].Value;
+                    if (inner.IndexOfAny(new[] { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z' }) < 0) return m.Value;
+                    string converted = System.Text.RegularExpressions.Regex.Replace(inner, @"[A-Za-z][A-Za-z'\-]+", wm =>
+                    {
+                        string w = wm.Value;
+                        if (System.Text.RegularExpressions.Regex.IsMatch(w, "^[IVXLCDM]+$") && w.Length <= 4) return w;
+                        return TransliterateLatinName(w);
+                    });
+                    return "{{M|" + converted + "}}";
+                });
+            }
+            catch { return text; }
+        }
+
         private static string PolishObservedProse(string source, string text)
         {
             if (!IsEnabled || string.IsNullOrEmpty(text)) return text;
@@ -6204,7 +7310,25 @@ namespace RussianLocalization
                 text = text.Replace("Экаbappur", "Экабаппур");
             if (text.IndexOf("Шуggavah", StringComparison.Ordinal) >= 0)
                 text = text.Replace("Шуggavah", "Шуггавах");
+            text = RepairObservedGameplayText(source, text);
+            text = TransliterateMixedScriptTokens(text);
             return text;
+        }
+
+        private static string TransliterateMixedScriptTokens(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(text, "[А-Яа-яЁё]") || !System.Text.RegularExpressions.Regex.IsMatch(text, "[A-Za-z]")) return text;
+            return System.Text.RegularExpressions.Regex.Replace(text, "[А-Яа-яЁёA-Za-z]*[А-Яа-яЁё][A-Za-z][А-Яа-яЁёA-Za-z]*|[А-Яа-яЁёA-Za-z]*[A-Za-z][А-Яа-яЁё][А-Яа-яЁёA-Za-z]*",
+                m =>
+                {
+                    string val = m.Value;
+                    // Do not transliterate Qud legacy colour codes (&C, &K, ^g ...)
+                    // that stand right before a Cyrillic word: "&Cщелкунами" must keep &C.
+                    if (m.Index > 0 && (text[m.Index - 1] == '&' || text[m.Index - 1] == '^') && val.Length >= 2 && char.IsLetter(val[0]))
+                        return val.Substring(0, 1) + TransliterateLatinName(val.Substring(1));
+                    return TransliterateLatinName(val);
+                });
         }
 
         private static string FixDuplicatedJournalColorPrefix(string source, string result)
@@ -6399,6 +7523,12 @@ namespace RussianLocalization
         {
             if (!TranslationEngine.IsEnabled) return text;
             if (string.IsNullOrEmpty(text) || !text.StartsWith("{{", StringComparison.Ordinal)) return text;
+            // Exact whole-string entries (dictionary / optional layers) must win before
+            // the wrapped-faction heuristic rewrites the first {{tag|...}} segment.
+            if (staticDictionary.ContainsKey(text)) return text;
+            string exactProbe;
+            if (Base213DisplayText.TryGet(text, out exactProbe) && !string.IsNullOrEmpty(exactProbe)) return text;
+            if (DiasporaOptionalText.TryGet(text, out exactProbe) && !string.IsNullOrEmpty(exactProbe)) return text;
             int bar = text.IndexOf('|');
             if (bar < 2) return text;
             int end = text.IndexOf("}}", bar + 1, StringComparison.Ordinal);
@@ -6416,6 +7546,11 @@ namespace RussianLocalization
         public static string Translate(string text)
         {
             if (!TranslationEngine.IsEnabled) return text;
+            if (DiasporaCompositeDisplay.TryGetNativeBear(text, out string nativeBear)) return ResolveCommandKeyPlaceholders(nativeBear);
+            string finalCacheKey = text;
+            string cachedFinalResult;
+            if (finalCacheKey != null && finalTranslateCache.TryGetValue(finalCacheKey, out cachedFinalResult))
+                return cachedFinalResult;
             text = NormalizeWrappedFaction(text);
             string canyon = Patches.CanyonTravelText.Repair(text);
             if (!string.Equals(canyon, text, StringComparison.Ordinal)) return canyon;
@@ -6424,6 +7559,13 @@ namespace RussianLocalization
             if (TranslationEngine.IsEnabled && text != null && ObservedIkishShrine.TryGetValue(text, out string shrine)) return shrine;
             if (Base213DisplayText.TryGet(text, out string base213Text)) return ResolveCommandKeyPlaceholders(base213Text);
             if (DiasporaOptionalText.TryGet(text, out string dlcText)) return ResolveCommandKeyPlaceholders(dlcText);
+            if (IsEnabled && LiquidQuantityDisplay.TryTranslate(text, out string measuredLiquid))
+            {
+                LogAllGameplayText(text, measuredLiquid, "Translate");
+                if (finalCacheKey != null && finalTranslateCache.Count < FinalCacheMaxEntries)
+                    finalTranslateCache[finalCacheKey] = measuredLiquid;
+                return measuredLiquid;
+            }
             if (text != null && text.IndexOf("memasevich", StringComparison.OrdinalIgnoreCase) >= 0) return text;
 
             long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -6478,7 +7620,10 @@ namespace RussianLocalization
                 }
             }
 
-            return ResolveCommandKeyPlaceholders(translated);
+            string finalResult = ResolveCommandKeyPlaceholders(translated);
+            if (finalCacheKey != null && finalResult != null && finalTranslateCache.Count < FinalCacheMaxEntries)
+                finalTranslateCache[finalCacheKey] = finalResult;
+            return finalResult;
         }
 
         // ===== Согласование имён предметов (2026-12-08) =====
@@ -6523,7 +7668,33 @@ namespace RussianLocalization
                 {
                     string adj = m.Groups["adj"].Value;
                     string noun = m.Groups["noun"].Value;
+                    // Do not rewrite already inflected phrases like "широкой лапой":
+                    // the regex sees "-ой" as a masculine nominative adjective, but the
+                    // following noun is in an oblique case (instrumental/genitive/etc.).
+                    string adjLow = adj.ToLowerInvariant();
+                    string nounLow = noun.ToLowerInvariant();
+                    if (nounLow.Length >= 2)
+                    {
+                        string ne = nounLow.Substring(nounLow.Length - 2);
+                        string ae = adjLow.Length >= 2 ? adjLow.Substring(adjLow.Length - 2) : "";
+                        if (ne == ae && (ne == "ой" || ne == "ей" || ne == "ом" || ne == "ем" || ne == "ах" || ne == "ях" || ne == "ам" || ne == "ям" || ne == "ов" || ne == "ев" || ne == "ью" || ne == "ии" || ne == "ию"))
+                            return m.Value;
+                        if (ne == "ой" || ne == "ей" || ne == "ью" || ne == "ом" || ne == "ем" || ne == "ами" || ne == "ями" || ne == "ах" || ne == "ях" || ne == "ов" || ne == "ев" || ne == "ий" || ne == "ии" || ne == "ию" || ne == "ую" || ne == "юю" || ne == "ого" || ne == "его" || ne == "ому" || ne == "ему" || ne == "ыми" || ne == "ими")
+                            return m.Value;
+                        if (adjLow.EndsWith("ой") && (nounLow.EndsWith("и") || nounLow.EndsWith("ы") || nounLow.EndsWith("ь") || nounLow.EndsWith("е") || nounLow.EndsWith("у") || nounLow.EndsWith("ю")))
+                            return m.Value;
+                    }
                     if (!MorphologyService.IsKnownAdjective(adj)) return m.Value;
+                    // "Бесстрашный Бака Боиобоо": не пересогласовываем прилагательное
+                    // перед именем собственным из двух заглавных слов.
+                    if (noun.Length > 0 && char.IsUpper(noun[0]))
+                    {
+                        int afterNoun = m.Index + m.Length;
+                        int nextWord = afterNoun;
+                        while (nextWord < text.Length && text[nextWord] == ' ') nextWord++;
+                        if (nextWord < text.Length && char.IsUpper(text[nextWord]))
+                            return m.Value;
+                    }
 
                     MorphGender g = MorphologyService.DetectGenderForWord(noun);
                     MorphNumber n = MorphologyService.DetectNumberForWord(noun);
@@ -6592,11 +7763,49 @@ namespace RussianLocalization
             return text.Substring(0, m.Index) + result + text.Substring(m.Index + m.Length);
         }
 
+        private static readonly System.Text.RegularExpressions.Regex EmoteBraceCompositeRegex = new System.Text.RegularExpressions.Regex(
+            @"^(?<emote>\{\{emote\|.*?\}\})(?<sep>\s+)(?<body>.+)$",
+            System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex EmoteStarCompositeRegex = new System.Text.RegularExpressions.Regex(
+            @"^(?<emote>\*[^*\r\n]+\*)(?<sep>\s+)(?<body>.+)$",
+            System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        public static bool TryTranslateEmoteComposite(string text, out string result)
+        {
+            result = null;
+            if (string.IsNullOrEmpty(text) || text.Length < 12) return false;
+            if (text.IndexOf("{{emote|", StringComparison.Ordinal) != 0 && text[0] != '*') return false;
+            var m = EmoteBraceCompositeRegex.Match(text);
+            if (!m.Success) m = EmoteStarCompositeRegex.Match(text);
+            if (!m.Success) return false;
+            string emote = m.Groups["emote"].Value;
+            if (!ContainsCyrillic(emote)) return false;
+            string body = m.Groups["body"].Value.Trim();
+            if (string.IsNullOrEmpty(body) || !ContainsEnglishText(body)) return false;
+            string bodyTr;
+            if (staticDictionary.TryGetValue(body, out bodyTr) && !string.IsNullOrEmpty(bodyTr))
+            {
+                result = emote + m.Groups["sep"].Value + bodyTr;
+                return true;
+            }
+            if (body.StartsWith("▶", StringComparison.Ordinal))
+            {
+                string body2 = body.Substring(1).TrimStart();
+                if (staticDictionary.TryGetValue(body2, out bodyTr) && !string.IsNullOrEmpty(bodyTr))
+                {
+                    result = emote + m.Groups["sep"].Value + "▶" + bodyTr;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public static string TranslateCore(string text)
 
         {
             if (Base213DisplayText.TryGet(text, out string base213Exact)) return base213Exact;
             if (DiasporaOptionalText.TryGet(text, out string dlcExact)) return dlcExact;
+            if (IsEnabled && LiquidQuantityDisplay.TryTranslate(text, out string measuredLiquid)) return measuredLiquid;
 
             if (string.IsNullOrEmpty(text)) return text;
 
@@ -6614,7 +7823,25 @@ namespace RussianLocalization
 
             if (!IsEnabled) return text;
             EnsureInitialized();
+            text = PreprocessObservedText(text);
+            string preExactCore;
+            if (staticDictionary.TryGetValue(text, out preExactCore) && !string.IsNullOrEmpty(preExactCore) && ContainsCyrillic(preExactCore)) return preExactCore;
+            string concatenatedCoreRu;
+            if (TryTranslateConcatenatedSentences(text, out concatenatedCoreRu)) return concatenatedCoreRu;
+            string pronounCoreRu;
+            if (TryTranslatePronounTemplate(text, out pronounCoreRu)) return pronounCoreRu;
+            if (text.IndexOf('<') < 0 && text.IndexOf('{') < 0 && text.IndexOf('&') < 0)
+                text = TransliterateMixedScriptTokens(text);
 
+            if (text.IndexOf('<') < 0 && text.IndexOf('{') < 0 && text.IndexOf('&') < 0)
+                text = TransliterateMixedScriptTokens(text);
+
+            string emoteComposite;
+            if (TryTranslateEmoteComposite(text, out emoteComposite))
+            {
+                translationCache[text] = emoteComposite;
+                return emoteComposite;
+            }
 
             if (TryTranslateKnownRichWidget(text, out string richWidget)) return richWidget;
 
@@ -6874,7 +8101,7 @@ namespace RussianLocalization
 
             ScanAlpha(text, out hasCyrillic, out hasEnglish);
 
-            if (hasCyrillic && !hasEnglish)
+            if (hasCyrillic && (!hasEnglish || !HasLowerLatinProse(text)))
 
             {
 
@@ -7638,11 +8865,8 @@ namespace RussianLocalization
             if (result != null && result.Length > 2)
             {
                 result = result.Replace("> Tab] Торговля", "> [Tab] Торговля")
-                               .Replace("Tab] Торговля", "[Tab] Торговля")
-                               .Replace("> Tab]", "> [Tab]")
-                               .Replace(". [End]", ". [Конец]")
-                               .Replace(" [End]", " [Конец]")
-                               .Replace("[End]", "[Конец]");
+                               .Replace("> Tab]", "> [Tab]");
+                result = System.Text.RegularExpressions.Regex.Replace(result, @"(?<!\[)Tab\] Торговля", "[Tab] Торговля");
             }
 
             // Кэшируем ПОСЛЕ финальных правок: иначе первый рендер отдаёт «[Конец]», а повторный
@@ -8664,7 +9888,14 @@ namespace RussianLocalization
             "I wonder how it must feel", "As seasons cycle, so Chavvah cycles", "Valiant ",
             "One auspicious day", "died of natural causes", "Spouse of ",
             "measures how well protected", "is incompatible with", "Rustwell and fungus patch",
-            "One or more mods enabled", "pony up",
+            "One or more mods enabled", "pony up", "determines the potency of your mental mutations",
+            "Choose a species trait to advance", "Done trekking through", "On an expedition down the River",
+            "At a remote near", "You name Ваш маска", "You select the name",
+            "You don't penetrate", "reels from the force", "refrain from gathering",
+            "You cannot equip", "were cracked", "Blessed by divine beings", "You stop exploring because",
+            "You are stopped short", "You resist ", "You heal for", "You are hobbled",
+            "attempts to hobble", "finds a weakness", "Hated by", "Disliked by", "worshipper",
+            "Удаленно рядом", "Удалённо рядом",
         };
 
         // 2026-08-27: быстрый pre-filter для TryTranslatePattern в TranslateTextStrictCore.
@@ -8686,6 +9917,7 @@ namespace RussianLocalization
             "You pass by", "You are stuck", "You stop resting", "You stop exploring", "You stop moving", "The way is blocked", "You receive an odd trinket",
             "There doesn't seem to be anywhere else", "You should view the tooltip", "You make camp",
             "Trade complete", "In the month of", "In 1 BR", "In 6905 BR", "In the burnt out core",
+            " won a decisive victory", " once thought lost to the sands of time", " discovered ", "locked themselves away",
             "Bold =name= discovered", "slew fiendish", "ù&y", "ù Recover",
             "of 20th Shash", "of 5th Shash", "of 24th Hideout", "of 16th Kizor", "of 2nd Kizor",
             "of 22nd Kizor", "of 20th Kizor", "of 30th Spot", "of 3rd Shelter", "of 30th Site",
@@ -8710,7 +9942,18 @@ namespace RussianLocalization
             "increased your", "rapidly advanced", "sweet to the taste", "spores", "You are now", "pick up", "tube", "hits the spot", "spicy and delicious", "You have rapidly", "ranks to rank",
             "measures how well protected", "is incompatible with", "Rustwell and fungus patch", "One or more mods enabled",
             "You hit ", "doesn't penetrate", "was unequipped", "Wilderness Lore:", "Sprint [", "Triple your move speed",
-            "Duration reduced", "Attack roll:", "Beguiled creatures", "No natural weapon", "pony up"
+            "Duration reduced", "Attack roll:", "Beguiled creatures", "No natural weapon", "pony up",
+            "sunders your mind", "burrows a channel through the psychic aether", "leaps toward",
+            "ability is now", "You died from a nosebleed", "utterly impervious", "have no more ammo",
+            "Baetyl demanding", "repel gases", "Instruct ", "hits with ", "You don't penetrate",
+            "reels from the force", "refrain from gathering", "hits ", "You heal for", "You are hobbled",
+            "attempts to hobble", "finds a weakness", "You are stopped short", "You resist ",
+            "You cannot equip", "were cracked", "You name Ваш маска", "You select the name",
+            "rank increases from", "rank remains at", "You have advanced", "determines the potency",
+            "You stop exploring because", "Adds ", "Freezing: When powered",
+            "Hated by", "Disliked by", "Blessed by divine beings", "At a remote near",
+            "Done trekking through", "On an expedition down the River", "worshipper",
+            "Удаленно рядом", "Удалённо рядом",
         };
 
 
@@ -8755,6 +9998,83 @@ namespace RussianLocalization
         /// 2026-12-04: строит patternLiteralHints параллельно patternDictionary.
         /// Вызывается один раз после загрузки всех шаблонов (main + morphology).
         /// </summary>
+        // Специфичность шаблона = число обязательных литеральных символов.
+        // Необязательные группы (...)? и (...)* и классы [...] не считаются:
+        // иначе шаблоны с длинной бойлерплейт-разметкой (<color=...>, (?::: )?)
+        // перебивали более точные фразовые шаблоны вроде "You take a sip ... from your canteen".
+        private static string StripOptionalPatternGroups(string pattern)
+        {
+            string prev = null;
+            string cur = pattern;
+            var opt = new System.Text.RegularExpressions.Regex(@"\((?:[^()]|\([^()]*\))*\)[*?]");
+            while (prev != cur)
+            {
+                prev = cur;
+                cur = opt.Replace(cur, "");
+            }
+            return cur;
+        }
+
+        internal static int ComputePatternSpecificity(string pattern)
+        {
+            if (string.IsNullOrEmpty(pattern)) return 0;
+            string p = StripOptionalPatternGroups(pattern);
+            int score = 0;
+            bool inClass = false;
+            for (int i = 0; i < p.Length; i++)
+            {
+                char c = p[i];
+                if (inClass)
+                {
+                    if (c == '\\') { i++; continue; }
+                    if (c == ']') inClass = false;
+                    continue;
+                }
+                if (c == '\\')
+                {
+                    if (i + 1 < p.Length)
+                    {
+                        char nx = p[i + 1];
+                        if ("dDwWsSbBAZzGnpPrux".IndexOf(nx) >= 0) { i++; continue; }
+                        score++;
+                        i++;
+                        continue;
+                    }
+                    continue;
+                }
+                if (c == '[') { inClass = true; continue; }
+                if (c == '(')
+                {
+                    if (i + 1 < p.Length && p[i + 1] == '?')
+                    {
+                        int j = i + 2;
+                        if (j < p.Length && p[j] == '<' && j + 1 < p.Length && (p[j + 1] == '=' || p[j + 1] == '!'))
+                        {
+                            while (j < p.Length && p[j] != ':' && p[j] != ')') j++;
+                            if (j < p.Length && p[j] == ':') j++;
+                            i = j - 1;
+                            continue;
+                        }
+                        if (j < p.Length && p[j] == '<')
+                        {
+                            j++;
+                            while (j < p.Length && p[j] != '>') j++;
+                            i = j;
+                            continue;
+                        }
+                        while (j < p.Length && p[j] != ':' && p[j] != ')') j++;
+                        if (j < p.Length && p[j] == ':') j++;
+                        i = j - 1;
+                        continue;
+                    }
+                    continue;
+                }
+                if ("^$.*+?{}()|".IndexOf(c) >= 0) continue;
+                score++;
+            }
+            return score;
+        }
+
         private static void BuildPatternLiteralHints()
         {
             patternLiteralHints.Clear();
@@ -8950,6 +10270,7 @@ namespace RussianLocalization
 
             success = false;
             if (string.IsNullOrEmpty(text)) return text;
+            if (Base213DisplayText.TryGetVerifiedDisplayOverlay(text, out string reviewedDisplay)) { success = true; return reviewedDisplay; }
             if (patternMissCache.ContainsKey(text)) return text;
             if (text.Length > PatternMaxLength && !IsLongTextWorthMatching(text)) return text;
             if (text.Length > 180 && IsEnglishProse(text) && !IsLongTextWorthMatching(text)) return text;
@@ -9059,6 +10380,10 @@ namespace RussianLocalization
 
             }
 
+            if (matchText.IndexOf("{{keybind|", StringComparison.Ordinal) < 0
+                && matchText.IndexOf("{{hotkey|", StringComparison.Ordinal) < 0
+                && matchText.IndexOf("{{", StringComparison.Ordinal) < 0
+                && matchText.IndexOf("}}", StringComparison.Ordinal) < 0)
             {
 
                 string bare = candidateList[candidateList.Count - 1];
@@ -9217,6 +10542,8 @@ namespace RussianLocalization
 
                             {
 
+                                if (name == "key" || name == "hotkey") return group.Value;
+
                                 // Дополнительная защита: НИКОГДА не переводим значение, равное всей
 
                                 // совпавшей строке (или исходному тексту) — иначе оно снова сматчит тот
@@ -9230,6 +10557,11 @@ namespace RussianLocalization
                                     return group.Value;
 
                                 }
+
+                                // Чисто форматные захваты ("<color=#...>", "</color>",
+                                // "{{...}}") возвращаем как есть: иначе TranslateText
+                                // балансирует незакрытый тег и ломает цветовую разметку.
+                                if (IsOnlyFormattingMarkup(group.Value) || HasUnbalancedColorTags(group.Value)) return group.Value;
 
                                 // Имена поселений в шаблонах репутации приходят латиницей
                                 // (Durpa, Hamrid). Транслитерируем их, чтобы не было
@@ -9262,6 +10594,7 @@ namespace RussianLocalization
                                         @",?\s+\band\b\s+(?:a\s+|an\s+|the\s+|some\s+)?",
                                         ", ",
                                         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                    uniform = System.Text.RegularExpressions.Regex.Replace(uniform, @",?\s+и\s+", ", ");
                                     string[] items = uniform.Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries);
                                     var transItems = new List<string>();
                                     MorphCase targetCase = MorphCase.Gen;
@@ -9339,7 +10672,19 @@ namespace RussianLocalization
                                     }
                                     if (caseName == "translit")
                                     {
-                                        return Transliterate(group.Value);
+                                        string translitValue = group.Value;
+                                        if (IsHotkeyNameLike(translitValue)) return translitValue;
+                                        if (System.Text.RegularExpressions.Regex.IsMatch(translitValue, "[A-Za-z]"))
+                                            return TransliterateLatinName(translitValue);
+                                        return translitValue;
+                                    }
+                                    if (caseName == "title")
+                                    {
+                                        string titleValue = group.Value;
+                                        if (ContainsCyrillic(titleValue)) return TranslateText(titleValue, true);
+                                        string generatedTitle = RussianMarkov.GenerateTitleFromSeed(titleValue);
+                                        if (!string.IsNullOrEmpty(generatedTitle)) return generatedTitle;
+                                        return TranslateText(titleValue, true);
                                     }
                                     if (caseName == "dict")
                                     {
@@ -9386,6 +10731,12 @@ namespace RussianLocalization
                                     }
 
                                     string trExplicit = TranslateCaptureValue(captureValue);
+                                    if (!IsHotkeyNameLike(captureValue)
+                                        && ShouldTransliterateLatinCapture(trExplicit, name)
+                                        && System.Text.RegularExpressions.Regex.IsMatch(trExplicit, "[A-Za-z]")
+                                        && trExplicit.IndexOf('<') < 0 && trExplicit.IndexOf('{') < 0
+                                        && trExplicit.IndexOf('&') < 0 && trExplicit.IndexOf('=') < 0)
+                                        trExplicit = TransliterateLatinName(trExplicit);
 
                                     try
 
@@ -9434,7 +10785,14 @@ namespace RussianLocalization
 
                                     }
 
+                                    if (IsHotkeyNameLike(captureValue)) return captureValue;
                                     string translated = TranslateCaptureValue(captureValue);
+                                    if (!IsHotkeyNameLike(captureValue)
+                                        && ShouldTransliterateLatinCapture(translated, name)
+                                        && System.Text.RegularExpressions.Regex.IsMatch(translated, "[A-Za-z]")
+                                        && translated.IndexOf('<') < 0 && translated.IndexOf('{') < 0
+                                        && translated.IndexOf('&') < 0 && translated.IndexOf('=') < 0)
+                                        translated = TransliterateLatinName(translated);
 
                                     try
 
@@ -9581,8 +10939,21 @@ namespace RussianLocalization
             string clean = StripInlineFormattingForLookup(rawPhrase);
             if (string.IsNullOrEmpty(clean)) return rawPhrase;
 
+            // Stack counts ("свинцовая пуля x115") must not block declension: strip
+            // the trailing xN marker, decline the item name, then put it back.
+            string quantityTail = "";
+            var qtyMatch = System.Text.RegularExpressions.Regex.Match(clean, @"\s+[xх]\d+\s*$");
+            if (qtyMatch.Success)
+            {
+                quantityTail = qtyMatch.Value;
+                clean = clean.Substring(0, qtyMatch.Index);
+            }
+
             bool hasLatin = System.Text.RegularExpressions.Regex.IsMatch(clean, @"[a-zA-Z]");
-            string tr = hasLatin ? TranslateText(clean, true) : clean;
+            string exactClean;
+            string tr = staticDictionary.TryGetValue(clean, out exactClean) && !string.IsNullOrEmpty(exactClean)
+                ? exactClean
+                : (hasLatin ? TranslateText(clean, true) : clean);
 
             if (System.Text.RegularExpressions.Regex.IsMatch(tr, @"[a-zA-Z]"))
             {
@@ -9628,7 +10999,7 @@ namespace RussianLocalization
             {
                 tr = MorphologyService.Decline(tr, targetCase);
             }
-            return tr;
+            return tr + quantityTail;
         }// Быстрая проверка имён клавиш через HashSet — избегаем повторных сравнений строк.
 
         private static readonly HashSet<string> KeyNameSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -10427,7 +11798,7 @@ namespace RussianLocalization
                     if (v != null) return "Перевод: memasevich · версия " + v.Major + "." + v.Minor + "." + v.Build;
                 }
                 catch { }
-                return "Перевод: memasevich · версия 1.0.24";
+                return "Перевод: memasevich · версия 1.0.25";
             }
         }
 
@@ -10785,6 +12156,10 @@ namespace RussianLocalization
 
             if (string.IsNullOrEmpty(text)) return text;
 
+            text = PreprocessObservedText(text);
+            string concatInternalRu;
+            if (TryTranslateConcatenatedSentences(text, out concatInternalRu)) return concatInternalRu;
+
             string tradeOfferRu;
             if (TryTranslateTradeOffer(text, out tradeOfferRu))
             {
@@ -11050,9 +12425,8 @@ namespace RussianLocalization
                         // Проверяем, что внутри действия нет незакрытых/сложных тегов
                         if (!cleanAction.Contains("}}") && !cleanAction.Contains("<color="))
                         {
-                            string translatedAction = TranslateInternal(cleanAction);
-                            string highlightedAction = HighlightHotkeyLetterDirect(translatedAction, effectiveKey);
-                            return prefix + bracket + inner + highlightedAction + (wrapperCloseCount > 0 && actionGroup.EndsWith(wrapperSuffix) ? wrapperSuffix : "");
+                            string translatedAction = CapitalizeActionText(TranslateInternal(cleanAction));
+                            return prefix + bracket + inner + translatedAction + (wrapperCloseCount > 0 && actionGroup.EndsWith(wrapperSuffix) ? wrapperSuffix : "");
                         }
                     }
                 }
@@ -11124,7 +12498,7 @@ namespace RussianLocalization
             // Предотвращает уход составных описаний мутаций/способностей в тяжёлый пословный fallback.
             if (text.Contains('\n'))
             {
-                string[] lines = text.Split('\n');
+                string[] lines = text.Split(new[] { '\n' });
                 if (lines.Length > 1)
                 {
                     bool canSplitLines = true;
@@ -11195,7 +12569,7 @@ namespace RussianLocalization
                 bool wrappedPatternOk;
                 string wrappedPatternTr = TryTranslatePattern(text, out wrappedPatternOk);
                 if (wrappedPatternOk && wrappedPatternTr != text)
-                    return wrappedPatternTr;
+                    return PreserveOuterWhitespace(text, wrappedPatternTr);
             }
 
             string factionTranslated = TryTranslateFactionReputation(text, out success);
@@ -11260,7 +12634,7 @@ namespace RussianLocalization
 
                 bool canSplitLines = true;
 
-                string[] lines = text.Split('\n');
+                string[] lines = text.Split(new[] { '\n' });
 
                 foreach (string line in lines)
 
@@ -11494,7 +12868,12 @@ namespace RussianLocalization
 
 
 
-            if (!ContainsEnglish(text)) return text;
+            {
+                bool hasCyrG, hasEngG;
+                ScanAlpha(text, out hasCyrG, out hasEngG);
+                if (!hasEngG) return text;
+                if (hasCyrG && !HasLowerLatinProse(text)) return text;
+            }
 
 
 
@@ -11868,8 +13247,122 @@ namespace RussianLocalization
         {
             if (!IsEnabled) return text;
             EnsureInitialized();
+            text = PreprocessObservedText(text);
+            if (DiasporaCompositeDisplay.TryGetNativeBear(text, out string nativeBear)) return ResolveCommandKeyPlaceholders(nativeBear);
+            if (Base213DisplayText.TryGetVerifiedDisplayOverlay(text, out string reviewedDisplay)) return reviewedDisplay;
+            string finalCacheKey = text;
+            string cachedFinalMarkup;
+            if (finalCacheKey != null && finalTranslateMarkupCache.TryGetValue(finalCacheKey, out cachedFinalMarkup))
+                return cachedFinalMarkup;
+            // Посимвольная разноцветная кириллица (радужное имя предмета + английский хвост
+            // сообщения): обычный Markup-разбор режет её на однобуквенные блоки и не видит
+            // предложения целиком. Переводим тем же конвейером, что и Translate, который
+            // схлопывает цвета по словам и корректно переводит хвост.
+            if (text.IndexOf("<color=", StringComparison.Ordinal) >= 0
+                && System.Text.RegularExpressions.Regex.IsMatch(text, @"(?:<color=[^>]+>[А-Яа-яЁё]</color>){2,}"))
+            {
+                string cyrRainbowTr = Translate(text);
+                if (!string.IsNullOrEmpty(cyrRainbowTr) && cyrRainbowTr != text && ContainsCyrillic(cyrRainbowTr))
+                {
+                    if (finalCacheKey != null && finalTranslateMarkupCache.Count < FinalCacheMaxEntries)
+                        finalTranslateMarkupCache[finalCacheKey] = cyrRainbowTr;
+                    LogAllGameplayText(text, cyrRainbowTr, "TranslateMarkup");
+                    return cyrRainbowTr;
+                }
+            }
+            // Безымянная цветовая обёртка {{|...}} (например, из mapnote/HistorySpice):
+            // переводим содержимое обычным конвейером и возвращаем обёртку на место.
+            if (!string.IsNullOrEmpty(text) && text.StartsWith("{{|", StringComparison.Ordinal)
+                && text.EndsWith("}}", StringComparison.Ordinal) && text.Length > 5)
+            {
+                string emptyTagInner = text.Substring(3, text.Length - 5);
+                if (!emptyTagInner.StartsWith("{{|", StringComparison.Ordinal))
+                {
+                    string emptyTagTranslated = Translate(emptyTagInner);
+                    if (!string.IsNullOrEmpty(emptyTagTranslated) && emptyTagTranslated != emptyTagInner
+                        && ContainsCyrillic(emptyTagTranslated))
+                    {
+                        string emptyTagResult = "{{|" + emptyTagTranslated + "}}";
+                        if (finalCacheKey != null && finalTranslateMarkupCache.Count < FinalCacheMaxEntries)
+                            finalTranslateMarkupCache[finalCacheKey] = emptyTagResult;
+                        LogAllGameplayText(text, emptyTagResult, "TranslateMarkup");
+                        return emptyTagResult;
+                    }
+                }
+            }
+            string exactMarkupWhole;
+            if (!string.IsNullOrEmpty(text) && staticDictionary.TryGetValue(text, out exactMarkupWhole)
+                && !string.IsNullOrEmpty(exactMarkupWhole) && ContainsCyrillic(exactMarkupWhole))
+            {
+                string exactResult = PolishObservedProse(text, exactMarkupWhole);
+                if (finalCacheKey != null && exactResult != null && finalTranslateMarkupCache.Count < FinalCacheMaxEntries)
+                    finalTranslateMarkupCache[finalCacheKey] = exactResult;
+                return exactResult;
+            }
+            // Full-string patterns covering markup captures ("You take 8 damage from
+            // {{W|...}}...", "You were dissolved by {{r|...}}...", etc.) must run on
+            // the original string before markup splitting, otherwise each colored
+            // segment gets translated separately and loses case agreement.
+            if (!string.IsNullOrEmpty(text)
+                && (text.IndexOf("{{", StringComparison.Ordinal) >= 0 || text.IndexOf("<color=", StringComparison.Ordinal) >= 0))
+            {
+                bool markupFullPatternOk;
+                string markupFullPatternTr = TryTranslatePattern(text, out markupFullPatternOk);
+                // Паттерн мог сработать по «голому» кандидату без тегов и вернуть
+                // только ведущий цвет без закрывающего тега. В таком случае лучше
+                // отдать строку обычному разбору Markup по блокам.
+                bool markupPatternBrokenColors = markupFullPatternOk && text.IndexOf("<color=", StringComparison.Ordinal) >= 0
+                    && markupFullPatternTr != null
+                    && (CountSubstring(markupFullPatternTr, "<color=") != CountSubstring(markupFullPatternTr, "</color>")
+                        || CountSubstring(markupFullPatternTr, "<color=") == 0);
+                if (markupPatternBrokenColors && text.IndexOf("{{", StringComparison.Ordinal) < 0)
+                {
+                    // «Голый» кандидат паттерна потерял цветовые теги — переводим
+                    // цветную строку конвейером Translate, который корректно
+                    // перераспределяет цвета по словам перевода.
+                    string coloredFallback = Translate(text);
+                    if (!string.IsNullOrEmpty(coloredFallback) && coloredFallback != text && ContainsCyrillic(coloredFallback))
+                    {
+                        if (finalCacheKey != null && finalTranslateMarkupCache.Count < FinalCacheMaxEntries)
+                            finalTranslateMarkupCache[finalCacheKey] = coloredFallback;
+                        LogAllGameplayText(text, coloredFallback, "TranslateMarkup");
+                        return coloredFallback;
+                    }
+                }
+                if (markupFullPatternOk && !markupPatternBrokenColors && !string.IsNullOrEmpty(markupFullPatternTr) && markupFullPatternTr != text)
+                {
+                    string mfResult = PolishObservedProse(text, markupFullPatternTr);
+                    mfResult = MorphologyService.FixNumeralAgreement(mfResult);
+                    LogAllGameplayText(text, mfResult, "TranslateMarkup");
+                    if (finalCacheKey != null && mfResult != null && finalTranslateMarkupCache.Count < FinalCacheMaxEntries)
+                        finalTranslateMarkupCache[finalCacheKey] = mfResult;
+                    return mfResult;
+                }
+            }
+            // Строки вида "{{rules|Creates:}} {{m|stasis}} grenade mk I": шаблонный
+            // паттерн переводит метку правила и вложенное имя предмета целиком,
+            // сохраняя согласование цветного модификатора с существительным.
+            if (!string.IsNullOrEmpty(text)
+                && (text.StartsWith("{{rules|", StringComparison.Ordinal)
+                    || text.StartsWith("The finest goods at ", StringComparison.Ordinal)
+                    || text.StartsWith("Come to ", StringComparison.Ordinal)
+                    || text.StartsWith("advertisement for the distillery of ", StringComparison.Ordinal)))
+            {
+                bool markupRulePatternOk;
+                string markupRulePatternTr = TryTranslatePattern(text, out markupRulePatternOk);
+                if (markupRulePatternOk && !string.IsNullOrEmpty(markupRulePatternTr) && markupRulePatternTr != text)
+                {
+                    string ruleResult = PolishObservedProse(text, markupRulePatternTr);
+                    ruleResult = MorphologyService.FixNumeralAgreement(ruleResult);
+                    LogAllGameplayText(text, ruleResult, "TranslateMarkup");
+                    if (finalCacheKey != null && ruleResult != null && finalTranslateMarkupCache.Count < FinalCacheMaxEntries)
+                        finalTranslateMarkupCache[finalCacheKey] = ruleResult;
+                    return ruleResult;
+                }
+            }
             long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             string translated = PolishObservedProse(text, TranslateMarkup(text, 0));
+            translated = MorphologyService.FixNumeralAgreement(translated);
             long stopTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             double elapsedMs = (stopTicks - startTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
@@ -11880,6 +13373,8 @@ namespace RussianLocalization
 
             LogAllGameplayText(text, translated, "TranslateMarkup");
 
+            if (finalCacheKey != null && translated != null && finalTranslateMarkupCache.Count < FinalCacheMaxEntries)
+                finalTranslateMarkupCache[finalCacheKey] = translated;
             return translated;
         }
 
@@ -11910,9 +13405,29 @@ namespace RussianLocalization
                 if (char.IsLetter(text[k])) { hasLetter = true; break; }
             }
             if (!hasLetter)
+            {
                 result.Append(text);
+                return;
+            }
+            int leadLen = 0;
+            while (leadLen < text.Length && char.IsWhiteSpace(text[leadLen])) leadLen++;
+            int trailLen = 0;
+            while (trailLen < text.Length - leadLen && char.IsWhiteSpace(text[text.Length - 1 - trailLen])) trailLen++;
+            if (leadLen > 0 || trailLen > 0)
+            {
+                string lead = text.Substring(0, leadLen);
+                string core = text.Substring(leadLen, text.Length - leadLen - trailLen);
+                string trail = trailLen > 0 ? text.Substring(text.Length - trailLen) : "";
+                string coreTr = TranslateText(core);
+                if (!string.IsNullOrEmpty(coreTr) && coreTr != core)
+                    result.Append(lead).Append(coreTr).Append(trail);
+                else
+                    result.Append(text);
+            }
             else
+            {
                 result.Append(TranslateText(text));
+            }
         }
 
         private static string TranslateMarkup(string text, int depth)
@@ -12140,10 +13655,23 @@ namespace RussianLocalization
 
 
                         string right = content.Substring(pipeIdx + 1);
+                        string exactMarkupBlock = "{{" + content + "}}";
+                        string exactMarkupTranslation;
+                        if (content.IndexOf("keybind|", StringComparison.OrdinalIgnoreCase) < 0
+                            && staticDictionary.TryGetValue(exactMarkupBlock, out exactMarkupTranslation)
+                            && !string.IsNullOrEmpty(exactMarkupTranslation)
+                            && ContainsCyrillic(exactMarkupTranslation))
+                        {
+                            result.Append(exactMarkupTranslation);
+                            continue;
+                        }
 
 
 
-                        result.Append("{{" + left + "|" + TranslateMarkup(right, depth + 1) + "}}");
+                        if (string.Equals(left.Trim(), "keybind", StringComparison.OrdinalIgnoreCase) || string.Equals(left.Trim(), "hotkey", StringComparison.OrdinalIgnoreCase))
+                            result.Append("{{" + left + "|" + right + "}}");
+                        else
+                            result.Append("{{" + left + "|" + TranslateMarkup(right, depth + 1) + "}}");
 
 
 
@@ -13205,6 +14733,12 @@ namespace RussianLocalization
         public static string TranslateText(string text, bool forceWordReplacement = false)
         {
             if (!TranslationEngine.IsEnabled) return text;
+            if (DiasporaCompositeDisplay.TryGetNativeBear(text, out string nativeBear)) return ResolveCommandKeyPlaceholders(nativeBear);
+            string finalCacheKey = text;
+            var finalTextCache = forceWordReplacement ? finalTranslateTextForceCache : finalTranslateTextCache;
+            string cachedFinalText;
+            if (finalCacheKey != null && finalTextCache.TryGetValue(finalCacheKey, out cachedFinalText))
+                return cachedFinalText;
             text = NormalizeWrappedFaction(text);
             if (string.IsNullOrEmpty(text)) return text;
             string canyon = Patches.CanyonTravelText.Repair(text);
@@ -13212,8 +14746,16 @@ namespace RussianLocalization
             if (TranslationEngine.IsEnabled && TryTranslateFixedUiText(text, out string warning)) return warning;
             if (Base213DisplayText.TryGet(text, out string base213Exact)) return base213Exact;
             if (DiasporaOptionalText.TryGet(text, out string dlcExact)) return dlcExact;
+            if (IsEnabled && LiquidQuantityDisplay.TryTranslate(text, out string measuredLiquid))
+            {
+                LogAllGameplayText(text, measuredLiquid, "TranslateText");
+                if (finalCacheKey != null && finalTextCache.Count < FinalCacheMaxEntries)
+                    finalTextCache[finalCacheKey] = measuredLiquid;
+                return measuredLiquid;
+            }
             long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             string translated = Patches.CanyonTravelText.Repair(PolishObservedProse(text, TranslateTextCore(text, forceWordReplacement)));
+            translated = MorphologyService.FixNumeralAgreement(translated);
             long stopTicks = System.Diagnostics.Stopwatch.GetTimestamp();
             double elapsedMs = (stopTicks - startTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
@@ -13229,10 +14771,10 @@ namespace RussianLocalization
 
             LogAllGameplayText(text, translated, "TranslateText");
 
+            if (finalCacheKey != null && translated != null && finalTextCache.Count < FinalCacheMaxEntries)
+                finalTextCache[finalCacheKey] = translated;
             return translated;
         }
-
-
 
         private static string TranslateTextCore(string text, bool forceWordReplacement = false)
         {
@@ -13240,6 +14782,10 @@ namespace RussianLocalization
             if (string.IsNullOrEmpty(text)) return text;
             EnsureInitialized();
             if (string.IsNullOrWhiteSpace(text)) return text;
+            text = PreprocessObservedText(text);
+
+            string preExactText;
+            if (staticDictionary.TryGetValue(text, out preExactText) && !string.IsNullOrEmpty(preExactText) && ContainsCyrillic(preExactText)) return preExactText;
 
             bool hasLetter = false;
             for (int i = 0; i < text.Length; i++)
@@ -13247,6 +14793,18 @@ namespace RussianLocalization
                 if (char.IsLetter(text[i])) { hasLetter = true; break; }
             }
             if (!hasLetter) return text;
+
+            string concatenatedTextRu;
+            if (TryTranslateConcatenatedSentences(text, out concatenatedTextRu)) return concatenatedTextRu;
+            string pronounTextRu;
+            if (TryTranslatePronounTemplate(text, out pronounTextRu)) return pronounTextRu;
+
+            string emoteComposite;
+            if (TryTranslateEmoteComposite(text, out emoteComposite))
+            {
+                translationCache[text] = emoteComposite;
+                return emoteComposite;
+            }
 
             if (translationCache.TryGetValue(text, out string cachedText))
                 return cachedText;
@@ -13292,6 +14850,13 @@ namespace RussianLocalization
 
 
             if (InternalGameKeys.Contains(trimmedText) || IsKeyInBrackets(text)) return text;
+
+            if (!string.IsNullOrEmpty(trimmedText) && (IsKeyName(trimmedText) || IsHotkeyLiteralKey(trimmedText)))
+            {
+                string keyNameCmdTr;
+                if (TryTranslateKeyNameCommand(text, out keyNameCmdTr)) return keyNameCmdTr;
+                return text;
+            }
 
 
 
@@ -13357,12 +14922,16 @@ namespace RussianLocalization
                 // Пробуем ГОЛУЮ версию фразы (без {{тег|, }}, &X, <color>) по точному словарю,
                 // нормализованному ключу и паттернам.
                 string bareName = trimmedText;
+                bool hadQudMarkup = bareName.IndexOf("{{", StringComparison.Ordinal) >= 0
+                    || bareName.IndexOf("}}", StringComparison.Ordinal) >= 0;
+                bool bareKeybindMarkup = bareName.IndexOf("{{keybind|", StringComparison.Ordinal) >= 0
+                    || bareName.IndexOf("{{hotkey|", StringComparison.Ordinal) >= 0;
                 if (bareName.IndexOf('&') >= 0) bareName = StripAmpColorCodes(bareName);
                 if (bareName.IndexOf('<') >= 0) bareName = ColorTagRegex.Replace(bareName, "");
                 bareName = QudTagPrefixRegex.Replace(bareName, "").Replace("}}", "");
                 while (bareName.Contains("  ")) bareName = bareName.Replace("  ", " ");
                 bareName = bareName.Trim();
-                if (bareName.Length > 0 && bareName != trimmedText)
+                if (!hadQudMarkup && !bareKeybindMarkup && bareName.Length > 0 && bareName != trimmedText)
                 {
                     string bareHit;
                     if (staticDictionary.TryGetValue(bareName, out bareHit)) return bareHit;
@@ -13447,6 +15016,7 @@ namespace RussianLocalization
             string fullPatternTr = TryTranslatePattern(text, out fullPatternOk);
             if (fullPatternOk && fullPatternTr != text)
             {
+                fullPatternTr = PreserveOuterWhitespace(text, fullPatternTr);
                 translationCache[text] = fullPatternTr;
                 return fullPatternTr;
             }
@@ -13457,7 +15027,12 @@ namespace RussianLocalization
 
 
 
-            if (!ContainsEnglish(text)) return text;
+            {
+                bool hasCyrT, hasEngT;
+                ScanAlpha(text, out hasCyrT, out hasEngT);
+                if (!hasEngT) return text;
+                if (hasCyrT && !HasLowerLatinProse(text)) return text;
+            }
 
 
 
@@ -14648,6 +16223,18 @@ namespace RussianLocalization
             if (cs >= ce) return false;
             string core1 = first.Substring(cs, ce - cs);
 
+            // Словарное значение уже может быть формой родительного множественного
+            // («rounds» -> «раундов», «drams» -> «драмов»). Повторное склонение
+            // превращало бы его в «раундовых», поэтому такие формы не трогаем.
+            if (targetCase == MorphCase.Gen && number == MorphNumber.Plural && core1.Length > 3 &&
+                (core1.EndsWith("ов", StringComparison.OrdinalIgnoreCase) ||
+                 core1.EndsWith("ев", StringComparison.OrdinalIgnoreCase) ||
+                 core1.EndsWith("ёв", StringComparison.OrdinalIgnoreCase) ||
+                 core1.EndsWith("ей", StringComparison.OrdinalIgnoreCase) ||
+                 core1.EndsWith("ых", StringComparison.OrdinalIgnoreCase) ||
+                 core1.EndsWith("их", StringComparison.OrdinalIgnoreCase)))
+                return false;
+
             // Пара «прил. + сущ.»: пробуем склонить фразой, если следующий токен тоже свежий,
             // а у текущего нет хвостовой пунктуации (запятая/скобка рвёт именную группу).
             // Однобуквенное ядро («о», «с» из словарных значений) прилагательным быть не может —
@@ -15041,10 +16628,90 @@ namespace RussianLocalization
 
 
 
+        private static readonly ConcurrentQueue<KeyValuePair<string, string>> PendingLogWrites = new ConcurrentQueue<KeyValuePair<string, string>>();
+        private static readonly object LogFlushLock = new object();
+        private static System.Threading.Timer LogFlushTimer;
+
+        // Logging must not perform synchronous disk I/O from the translation hot path.
+        // Buffer per-file chunks in memory and flush them from a low-frequency timer.
+        private static void QueueLogWrite(string logPath, string content)
+        {
+            if (string.IsNullOrEmpty(logPath) || string.IsNullOrEmpty(content)) return;
+            PendingLogWrites.Enqueue(new KeyValuePair<string, string>(logPath, content));
+            if (LogFlushTimer == null)
+            {
+                lock (LogFlushLock)
+                {
+                    if (LogFlushTimer == null)
+                        LogFlushTimer = new System.Threading.Timer(FlushPendingLogWrites, null, 750, 750);
+                }
+            }
+        }
+
+        private static void FlushPendingLogWrites(object state)
+        {
+            if (PendingLogWrites.IsEmpty) return;
+            if (!System.Threading.Monitor.TryEnter(LogFlushLock)) return;
+            try
+            {
+                var batch = new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase);
+                KeyValuePair<string, string> item;
+                while (PendingLogWrites.TryDequeue(out item))
+                {
+                    StringBuilder sb;
+                    if (!batch.TryGetValue(item.Key, out sb))
+                    {
+                        sb = new StringBuilder();
+                        batch[item.Key] = sb;
+                    }
+                    sb.Append(item.Value);
+                }
+                foreach (var kv in batch)
+                {
+                    try { File.AppendAllText(kv.Key, kv.Value.ToString(), Encoding.UTF8); }
+                    catch { }
+                }
+            }
+            finally
+            {
+                System.Threading.Monitor.Exit(LogFlushLock);
+            }
+        }
+
+        public static void FlushLogsNow()
+        {
+            try
+            {
+                if (PendingLogWrites.IsEmpty) return;
+                if (System.Threading.Monitor.TryEnter(LogFlushLock))
+                {
+                    try
+                    {
+                        var batch = new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase);
+                        KeyValuePair<string, string> item;
+                        while (PendingLogWrites.TryDequeue(out item))
+                        {
+                            StringBuilder sb;
+                            if (!batch.TryGetValue(item.Key, out sb))
+                            {
+                                sb = new StringBuilder();
+                                batch[item.Key] = sb;
+                            }
+                            sb.Append(item.Value);
+                        }
+                        foreach (var kv in batch)
+                        {
+                            try { File.AppendAllText(kv.Key, kv.Value.ToString(), Encoding.UTF8); }
+                            catch { }
+                        }
+                    }
+                    finally { System.Threading.Monitor.Exit(LogFlushLock); }
+                }
+            }
+            catch { }
+        }
+
         private static void AppendToLogFile(string filename, string content)
-
-
-
         {
 
 
@@ -15073,7 +16740,7 @@ namespace RussianLocalization
 
 
 
-                    File.AppendAllText(logPath, content, Encoding.UTF8);
+                    QueueLogWrite(logPath, content);
 
 
 
@@ -15171,7 +16838,7 @@ namespace RussianLocalization
 
 
 
-                    File.AppendAllText(logPath, content, Encoding.UTF8);
+                    QueueLogWrite(logPath, content);
 
 
 
@@ -15835,7 +17502,7 @@ namespace RussianLocalization
 
                 // не логировалась многократно из разных методов вызова (Translate, TranslateTextStrict и т.д.)
 
-                string fingerprint = NormalizeLogText(logOriginal) + "\u001F" + NormalizeLogText(logTranslated);
+                string fingerprint = logOriginal + "\u001F" + logTranslated;
 
                 if (loggedAllTexts.TryAdd(fingerprint, 0))
 
@@ -16920,7 +18587,7 @@ namespace RussianLocalization
         /// </summary>
 
         private static readonly System.Text.RegularExpressions.Regex ProtectedMarkupRegex =
-            new System.Text.RegularExpressions.Regex(@"<[^>]+>|\{\{[^}]+\}\}|=[a-zA-Z0-9_.:\u0400-\u04FF\- ]+(=[a-zA-Z0-9_.:\u0400-\u04FF\- ]+)*=|=verb:[^=]+=|%[A-Za-z0-9_]+%",
+            new System.Text.RegularExpressions.Regex(@"<[^>]+>|\{\{[^}]+\}\}|=[^=\r\n]+=|%[A-Za-z0-9_]+%",
                 System.Text.RegularExpressions.RegexOptions.Compiled);
 
         internal static string NormalizeRussianText(string text)
@@ -19723,6 +21390,339 @@ namespace RussianLocalization
         /// </summary>
         private static int paragraphTranslationDepth;
 
+        // Game-generated terrain descriptions occasionally arrive as two dictionary
+        // sentences glued together without a separator ("...salt.Coral fingers...")
+        // or as the same sentence duplicated twice. Both exact halves already exist
+        // in the dictionary, so translate each half and join them cleanly.
+        private static bool TryTranslateConcatenatedSentences(string text, out string result)
+        {
+            result = null;
+            if (string.IsNullOrEmpty(text) || text.Length < 40 || text.Length > 1500) return false;
+            if (text.IndexOf('.') < 0 || text.IndexOf('\n') >= 0 || text.IndexOf('\r') >= 0 || text.IndexOf('{') >= 0 || text.IndexOf('}') >= 0)
+                return false;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(text, "[A-Za-z]")) return false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] != '.') continue;
+                int next = i + 1;
+                while (next < text.Length && text[next] == ' ') next++;
+                if (next >= text.Length) continue;
+                string left = text.Substring(0, i + 1);
+                string right = text.Substring(next);
+                string leftTr, rightTr;
+                if (!staticDictionary.TryGetValue(left, out leftTr) || string.IsNullOrEmpty(leftTr) || !ContainsCyrillic(leftTr))
+                    continue;
+                if (!staticDictionary.TryGetValue(right, out rightTr) || string.IsNullOrEmpty(rightTr) || !ContainsCyrillic(rightTr))
+                    continue;
+                result = string.Equals(left, right, StringComparison.Ordinal) ? leftTr : leftTr + " " + rightTr;
+                return true;
+            }
+            return false;
+        }
+
+        // Dynamic creature descriptions arrive with pronouns already substituted
+        // ("around it", "its stomach-orb"), while the dictionary key uses Qud
+        // placeholders (=pronouns.objective=, =pronouns.possessive=). Rebuild the
+        // placeholder key, look it up, and substitute natural Russian pronouns.
+        private static bool TryTranslatePronounTemplate(string text, out string result)
+        {
+            result = null;
+            if (string.IsNullOrEmpty(text) || text.Length < 25 || text.Length > 1500) return false;
+            if (text.IndexOf('=') >= 0 || text.IndexOf('{') >= 0 || text.IndexOf('<') >= 0) return false;
+            bool hasPoss = System.Text.RegularExpressions.Regex.IsMatch(text, @"\b(its|his|her|their)\b");
+            bool hasObj = System.Text.RegularExpressions.Regex.IsMatch(text, @"\b(it|him|her|them)\b");
+            if (!hasPoss && !hasObj) return false;
+            string candidate = System.Text.RegularExpressions.Regex.Replace(text, @"\b(its|his|her|their)\b", "=pronouns.possessive=");
+            candidate = System.Text.RegularExpressions.Regex.Replace(candidate, @"\b(it|him|her|them)\b", "=pronouns.objective=");
+            string translated;
+            if (!staticDictionary.TryGetValue(candidate, out translated) || string.IsNullOrEmpty(translated) || !ContainsCyrillic(translated))
+                return false;
+            string subjective = "оно", objective = "него", possessive = "его", reflexive = "себя";
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\b(she|her|hers)\b"))
+            {
+                subjective = "она"; objective = "неё"; possessive = "её";
+            }
+            else if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\b(he|him|his)\b"))
+            {
+                subjective = "он"; objective = "него"; possessive = "его";
+            }
+            else if (System.Text.RegularExpressions.Regex.IsMatch(text, @"\b(they|them|their)\b"))
+            {
+                subjective = "они"; objective = "них"; possessive = "их";
+            }
+            result = translated
+                .Replace("=pronouns.subjective=", subjective)
+                .Replace("=pronouns.objective=", objective)
+                .Replace("=pronouns.possessive=", possessive)
+                .Replace("=pronouns.reflexive=", reflexive);
+            return true;
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex RussianPossessiveRegex =
+            new System.Text.RegularExpressions.Regex(@"(?<![А-Яа-яЁё])(?<word>(?:[А-ЯЁа-яё][А-Яа-яЁё-]*[ \t]+){0,2}[А-ЯЁа-яё][А-Яа-яЁё-]*)'s\b",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        // Game templates occasionally glue an English possessive 's onto an already
+        // substituted Russian name ("колючка's иглы", "Тамплиер-оруженосец's ...").
+        // Turn those into Russian genitive forms before any pattern/dictionary lookup,
+        // and normalize a few observed fragments produced by partial round-trips.
+        private static string PreprocessObservedText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            if (text.IndexOf("'s", StringComparison.Ordinal) >= 0 && text.IndexOfAny(new[] { 'а', 'я', 'о', 'е', 'и', 'ы', 'у', 'ю', 'э', 'ё', 'А', 'Я', 'О', 'Е', 'И', 'Ы', 'У', 'Ю', 'Э', 'Ё' }) >= 0)
+            {
+                text = RussianPossessiveRegex.Replace(text, m =>
+                {
+                    // "<owner>'s <ability> ability is now ..." is handled by a dedicated
+                    // pattern that needs the possessive marker to split owner and ability.
+                    int after = m.Index + m.Length;
+                    if (after < text.Length)
+                    {
+                        int stop = text.IndexOfAny(new[] { '.', '\n', '\r' }, after);
+                        string tail = stop < 0 ? text.Substring(after) : text.Substring(after, stop - after);
+                        if (tail.IndexOf("ability is now", StringComparison.OrdinalIgnoreCase) >= 0)
+                            return m.Value;
+                    }
+                    string w = m.Groups["word"].Value;
+                    string declined = MorphologyService.Decline(w, MorphCase.Gen);
+                    return string.IsNullOrEmpty(declined) ? w : declined;
+                });
+            }
+            if (text.IndexOf("знаменитый иирабры корень", StringComparison.Ordinal) >= 0)
+                text = text.Replace("знаменитый иирабры корень", "знаменитый корень иирабры");
+            if (text.IndexOf("war hammer", StringComparison.OrdinalIgnoreCase) >= 0
+                && text.IndexOf("{{", StringComparison.Ordinal) < 0
+                && System.Text.RegularExpressions.Regex.IsMatch(text, "[А-Яа-яЁё]"))
+                text = System.Text.RegularExpressions.Regex.Replace(text, @"\bwar hammer\b", "боевой молот",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (System.Text.RegularExpressions.Regex.IsMatch(text, "[А-Яа-яЁё]"))
+            {
+                if (text.IndexOf("MA", StringComparison.Ordinal) >= 0)
+                    text = System.Text.RegularExpressions.Regex.Replace(text, @"(?<![A-Za-z])MA(?![A-Za-z])", "МЗ");
+                if (text.IndexOf("МА", StringComparison.Ordinal) >= 0)
+                    text = System.Text.RegularExpressions.Regex.Replace(text, @"(?<![А-Яа-яЁё])МА(?![А-Яа-яЁё])", "МЗ");
+                if (text.IndexOf("МБ защитника", StringComparison.Ordinal) >= 0)
+                    text = text.Replace("МБ защитника", "МЗ защитника");
+            }
+            if (text.IndexOf("СМЕСТИТЕЛЬ", StringComparison.Ordinal) >= 0)
+                text = text.Replace("ПЯТЬ СМЕСТИТЕЛЬ ПРЕДМЕТЫ", "ПЯТЬ ПЕРЕМЕЩАЕМЫХ ПРЕДМЕТОВ");
+            if (text.IndexOf("сместитель предметы", StringComparison.Ordinal) >= 0)
+                text = text.Replace("пять сместитель предметы", "пять перемещаемых предметов");
+            if (text.IndexOf("ровавы", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("{{r|кровавые}} Послушник", "{{r|кровавый}} Послушник");
+                text = text.Replace("Кровавые Послушник", "Кровавый Послушник");
+            }
+            if (text.IndexOf("сострадательногоого", StringComparison.Ordinal) >= 0)
+                text = text.Replace("сострадательногоого", "сострадательного");
+            if (text.IndexOf("на вашем лимит веса", StringComparison.Ordinal) >= 0)
+                text = text.Replace("will put you на вашем лимит веса. Вы уверены, что хотите это сделать?",
+                    "will put you over your weight limit. Are you sure you want to do it?");
+            if (text.IndexOf("чешуёйы", StringComparison.Ordinal) >= 0)
+                text = text.Replace("чешуёйы", "чешуёй");
+            if (text.IndexOf("Ваш ", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("Ваш покрытая чешуёй кожаные сапоги", "Ваши покрытые чешуёй кожаные сапоги");
+                text = text.Replace("Ваш сапоги", "Ваши сапоги");
+                text = text.Replace("Ваш меха", "Ваши меха");
+                text = text.Replace("Ваш кожаные мокасины", "Ваши кожаные мокасины");
+            }
+            if (text.IndexOf("безглазый краба", StringComparison.Ordinal) >= 0)
+                text = text.Replace("безглазый краба", "безглазого краба");
+            if (text.IndexOf("искрящий клеща", StringComparison.Ordinal) >= 0)
+                text = text.Replace("искрящий клеща", "искрящего клеща");
+            if (text.IndexOf("кровавая хитиновая пумы", StringComparison.Ordinal) >= 0)
+                text = text.Replace("кровавая хитиновая пумы", "кровавой хитиновой пумы");
+            if (text.IndexOf("Козлолюд", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("кровавый Козлолюдь Юртвардена", "кровавого Козлолюдя Юртвардена");
+                text = text.Replace("кровавого Козлолюдь Юртвардена", "кровавого Козлолюдя Юртвардена");
+                text = System.Text.RegularExpressions.Regex.Replace(text,
+                    @"кровавого Козлолюдя Юртварден(?![а-яёА-ЯЁ])", "кровавого Козлолюдя Юртвардена");
+            }
+            if (text.IndexOf("Please you to seek him.", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Please you to seek him.", "Пожалуйста, найдите его.");
+            if (text.IndexOf("попадает по очки", StringComparison.Ordinal) >= 0)
+                text = text.Replace("попадает по очки", "очков здоровья");
+            if (text.IndexOf("Вы прекращаете исследование because ", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Вы прекращаете исследование because ", "Вы прекращаете исследование, потому что ");
+            if (text.IndexOf("плавающий {{Y|", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("плавающий {{Y|glowsphere}}", "парящая {{Y|glowsphere}}");
+                text = text.Replace("плавающий {{Y|светосфера}}", "парящая {{Y|светосфера}}");
+            }
+            if (text.IndexOf("glowsphere", StringComparison.Ordinal) >= 0)
+                text = text.Replace("glowsphere", "светосфера");
+            if (text.IndexOf("козлолюдя-хулиганы", StringComparison.Ordinal) >= 0)
+                text = text.Replace("козлолюдя-хулиганы", "козлолюдя-хулигана");
+            if (text.IndexOf("Oropur", StringComparison.Ordinal) >= 0)
+            {
+                // В гравировках имя султана стоит в родительном падеже:
+                // «сцена из жизни древнего султана {{magenta|Оропура I}}».
+                text = text.Replace("султана {{magenta|Oropur I}}", "султана {{magenta|Оропура I}}");
+                text = text.Replace("султана Oropur I", "султана Оропура I");
+                text = text.Replace("{{magenta|Oropur I}}", "{{magenta|Оропура I}}");
+                text = text.Replace("Oropur I", "Оропур I");
+                text = text.Replace("You note this piece of information in the {{W|Sultan Histories > Оропур I}} section of your journal.",
+                    "Вы записали эту информацию в раздел \"{{W|Истории Султанов > Оропур I}}\" вашего журнала.");
+                text = text.Replace("You note this piece of information in the {{W|Sultan Histories > Oropur I}} section of your journal.",
+                    "Вы записали эту информацию в раздел \"{{W|Истории Султанов > Оропур I}}\" вашего журнала.");
+            }
+            if (text.IndexOf("советники Оропур", StringComparison.Ordinal) >= 0)
+                text = text.Replace("советники Оропур", "советники Оропура");
+            if (text.IndexOf("попадает по вас", StringComparison.Ordinal) >= 0)
+                text = text.Replace("попадает по вас", "попадает по вам").Replace("попадают по вас", "попадают по вам");
+            if (text.IndexOf("ложноножка", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("его слизистая ложноножка", "его слизистой ложноножкой");
+                text = text.Replace("его слизистой ложноножка", "его слизистой ложноножкой");
+                text = text.Replace("его слизистым ложноножка", "его слизистой ложноножкой");
+            }
+            if (text.IndexOf("его складчатым карбидом боевой топор", StringComparison.Ordinal) >= 0)
+                text = text.Replace("его складчатым карбидом боевой топор", "его боевым топором из складчатого карбида");
+            if (text.IndexOf("её раскрашенным стальной гончарный нож", StringComparison.Ordinal) >= 0)
+                text = text.Replace("её раскрашенным стальной гончарный нож", "её раскрашенным стальным гончарным ножом");
+            if (text.IndexOf("его закрученным рогами", StringComparison.Ordinal) >= 0)
+                text = text.Replace("его закрученным рогами", "его закрученными рогами");
+            if (text.IndexOf("history of {{M|Kyakukya}}", StringComparison.Ordinal) >= 0
+                || text.IndexOf("history of {{M|Кьякукья}}", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("history of {{M|Kyakukya}}", "history of {{M|Кьякукьи}}");
+                text = text.Replace("history of {{M|Кьякукья}}", "history of {{M|Кьякукьи}}");
+            }
+            if (text.IndexOf("{{M|Кьякукьи}}.:", StringComparison.Ordinal) >= 0)
+                text = text.Replace("{{M|Кьякукьи}}.:", "{{M|Кьякукьи}}:");
+            if (text.IndexOf("{{M|Кьякукья}}.:", StringComparison.Ordinal) >= 0)
+                text = text.Replace("{{M|Кьякукья}}.:", "{{M|Кьякукьи}}:");
+            // Многоабзацный блок {{rules|Заголовок:\n\nТекст\n}} — закрываем
+            // правила перед пустой строкой, чтобы абзацы были сбалансированы
+            // и переводились по отдельности, без лишних "}}" и обрывов.
+            if (text.IndexOf("{{rules|", StringComparison.Ordinal) >= 0
+                && text.IndexOf(":\n\n", StringComparison.Ordinal) >= 0)
+            {
+                text = System.Text.RegularExpressions.Regex.Replace(text,
+                    @"(\{\{rules\|(?<head>(?:(?!\n\n).)+?)):\n\n(?<body>.*?)\n?\}\}(?<tail>\s*)$",
+                    m => "{{rules|" + m.Groups["head"].Value + ":}}\n\n" + m.Groups["body"].Value + m.Groups["tail"].Value,
+                    System.Text.RegularExpressions.RegexOptions.Singleline);
+            }
+            // Гравировка султана: {{rules|...:\n\nLate in 5490 BR ...}} —
+            // закрываем блок правил перед пустой строкой, чтобы абзацы были
+            // сбалансированы и переводились по отдельности.
+            if (text.IndexOf("Late in 5490 BR", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace(":\n\nLate in 5490 BR", ":}}\n\nLate in 5490 BR");
+                // Старый смешанный вывод: у предложения остаётся лишний "}}".
+                if (text.IndexOf("like nothing had happened.}}", StringComparison.Ordinal) >= 0)
+                    text = text.Replace("like nothing had happened.}}", "like nothing had happened.");
+            }
+            if (text.IndexOf("с Этом ", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("с Этом хозяин из Дестинеды Компасса", "с Этом, хозяином из Дестинеды Компасса");
+                text = text.Replace("с Этом хозяин из ", "с Этом, хозяином из ");
+                text = text.Replace("с Этом культ из ", "с Культом ");
+            }
+            if (text.IndexOf("Свернувшегоогося", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Свернувшегоогося", "Свернувшегося");
+            if (text.IndexOf("кгов.", StringComparison.Ordinal) >= 0)
+                text = text.Replace("кгов.", "кг.");
+            if (text.IndexOf("{{K|Weight:", StringComparison.Ordinal) >= 0)
+                text = System.Text.RegularExpressions.Regex.Replace(text,
+                    @"\{\{K\|Weight:\s*(?<n>\d+(?:[.,]\d+)?)\s*lbs\.?(?=\}\}|\s|$)", "{{K|Вес: ${n} кг.");
+            if (text.IndexOf("insulting their skins", StringComparison.Ordinal) >= 0)
+                text = text.Replace("insulting their skins", "оскорбление их шкур");
+            if (text.IndexOf("за разум ", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("за разум he won't доля", "за причину, о которой он умалчивает");
+                text = text.Replace("за разум she won't доля", "за причину, о которой она умалчивает");
+                text = text.Replace("за разум it won't доля", "за причину, о которой она умалчивает");
+                text = text.Replace("за разум they won't доля", "за причину, о которой они умалчивают");
+            }
+            if (text.IndexOf("о которой оно умалчивает", StringComparison.Ordinal) >= 0)
+                text = text.Replace("о которой оно умалчивает", "о которой она умалчивает");
+            if (text.IndexOf("{{W|Л}}ock", StringComparison.Ordinal) >= 0)
+                text = text.Replace("{{W|Л}}ock", "{{W|З}}акрыть");
+            if (text == ", a") return ", ";
+            if (text.IndexOf("PETTY MORTAL! BRING ME ПЯТЬ ПЕРЕМЕЩАЕМЫХ ПРЕДМЕТОВ, AND I SHALL REWARD YOU WITH ENHANCED PROWESS.", StringComparison.Ordinal) >= 0)
+                text = text.Replace("PETTY MORTAL! BRING ME ПЯТЬ ПЕРЕМЕЩАЕМЫХ ПРЕДМЕТОВ, AND I SHALL REWARD YOU WITH ENHANCED PROWESS.",
+                    "МЕЛОЧНЫЙ СМЕРТНЫЙ! ПРИНЕСИТЕ МНЕ ПЯТЬ ПЕРЕМЕЩАЕМЫХ ПРЕДМЕТОВ, И Я НАГРАЖУ ВАС МАСТЕРСТВОМ.");
+            if (text.IndexOf("salve", StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf("мазь", StringComparison.Ordinal) >= 0)
+            {
+                text = text.Replace("{{Y|salve}} tonic", "{{Y|целебный}} тоник");
+                text = text.Replace("{{Y|мазь}} тоник", "{{Y|целебный}} тоник");
+                text = text.Replace("мазь тоник", "целебный тоник");
+                text = System.Text.RegularExpressions.Regex.Replace(text,
+                    @"мазь(?<sp>\s*)(?=</color><color=[^>]+>\s*тоник)", "целебный${sp}");
+            }
+            if (text.IndexOf("Бабоёбоко", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Бабоёбоко", "Бабойобоко");
+            if (text.IndexOf("Baboyoboko", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Baboyoboko", "Бабойобоко");
+            if (text.IndexOf("(no coloring)", StringComparison.Ordinal) >= 0)
+                text = text.Replace("(no coloring)", "(без окраски)");
+            if ((text.IndexOf("You name Ваш маска", StringComparison.Ordinal) >= 0
+                    || text.IndexOf("You select the name", StringComparison.Ordinal) >= 0
+                    || text.IndexOf("Вы называете вашу маску", StringComparison.Ordinal) >= 0)
+                && text.IndexOf('\'') >= 0)
+            {
+                text = System.Text.RegularExpressions.Regex.Replace(text, @"'[^']*'", "'Бабойобоко'");
+            }
+            if (text.IndexOf("Вы называете вашу маску", StringComparison.Ordinal) >= 0 && text.IndexOf('«') >= 0)
+                text = System.Text.RegularExpressions.Regex.Replace(text, @"«[^»]*»", "«Бабойобоко»");
+            if (text.IndexOf("Выберите для него цвет", StringComparison.Ordinal) >= 0)
+                text = text.Replace("Выберите для него цвет", "Выберите для неё цвет");
+            if (text.IndexOf("Because Вы видите", StringComparison.Ordinal) >= 0 || text.IndexOf("because Вы видите", StringComparison.Ordinal) >= 0)
+                text = text.Replace("because Вы видите", "потому что Вы видите").Replace("Because Вы видите", "Потому что Вы видите");
+            if (text.StartsWith("You don't penetrate ", StringComparison.Ordinal)
+                && text.IndexOf(" armor", StringComparison.OrdinalIgnoreCase) < 0
+                && text.IndexOf("'s", StringComparison.Ordinal) < 0
+                && System.Text.RegularExpressions.Regex.IsMatch(text, @"^You don't penetrate [А-Яа-яЁё]"))
+            {
+                text = "Вы не пробиваете " + text.Substring("You don't penetrate ".Length);
+            }
+            if (text.IndexOf("лоза, плюющая семена", StringComparison.Ordinal) >= 0)
+                text = text.Replace("лоза, плюющая семена", "лозе, плюющей семена");
+            if (text.IndexOf("кувыркающемуся стручок", StringComparison.Ordinal) >= 0)
+                text = text.Replace("кувыркающемуся стручок", "кувыркающемуся стручку");
+            if (text.IndexOf("This mutation's rank is increased by", StringComparison.Ordinal) >= 0)
+            {
+                text = System.Text.RegularExpressions.Regex.Replace(text,
+                    @"&G\+ This mutation's rank is increased by (?<n>\d+)\.&y",
+                    "&G+ Ранг этой мутации повышен на ${n}.&y");
+                text = System.Text.RegularExpressions.Regex.Replace(text,
+                    @"&G\+ This trait's rank is increased by (?<n>\d+) through advancement\.&y",
+                    "&G+ Ранг этой черты повышен на ${n} за счёт развития.&y");
+                text = System.Text.RegularExpressions.Regex.Replace(text,
+                    @"\{\{G\|\+\s*This mutation's rank is increased by (?<n>\d+)\.\}\}",
+                    "{{G|+ Ранг этой мутации повышен на ${n}.}}");
+            }
+            if (text.IndexOf("You note this piece of information in the {{W|Sultan Histories > Oropur I}} section of your journal.", StringComparison.Ordinal) >= 0)
+                text = text.Replace("You note this piece of information in the {{W|Sultan Histories > Oropur I}} section of your journal.",
+                    "Вы записали эту информацию в раздел \"{{W|Истории Султанов > Оропур I}}\" вашего журнала.");
+            bool hasCyrForArticles = System.Text.RegularExpressions.Regex.IsMatch(text, "[А-Яа-яЁё]");
+            if (text.StartsWith("You pass by ", StringComparison.Ordinal) && text.IndexOf("{{", StringComparison.Ordinal) >= 0 && hasCyrForArticles)
+            {
+                string passBody = text.Substring("You pass by ".Length);
+                passBody = System.Text.RegularExpressions.Regex.Replace(passBody,
+                    @"(?<![A-Za-zА-Яа-яЁё])(?:a|an|the)\s+(?=\{\{)", "",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+                passBody = System.Text.RegularExpressions.Regex.Replace(passBody, @",\s*and\s+", " и ");
+                passBody = System.Text.RegularExpressions.Regex.Replace(passBody, @"\band\s+(?=\{\{)", "и ");
+                passBody = passBody.Replace("лужа из ", "лужи из ");
+                text = "Вы проходите мимо: " + passBody;
+                hasCyrForArticles = true;
+            }
+            if (hasCyrForArticles && text.IndexOf("{{", StringComparison.Ordinal) >= 0)
+            {
+                // Английский артикль перед русской цветной разметкой: "a {{Y|...}}" → "{{Y|...}}".
+                text = System.Text.RegularExpressions.Regex.Replace(text,
+                    @"(?<![A-Za-zА-Яа-яЁё])(?:a|an|the)\s+(?=\{\{)", "",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            }
+            if (text.IndexOf(' ') >= 0)
+                text = TransliterateMixedScriptTokens(text);
+            return text;
+        }
+
         private static bool TryTranslateParagraphs(string text, out string result)
         {
             result = null;
@@ -21224,10 +23224,9 @@ namespace RussianLocalization
 
                             if (ContainsCyrillic(s))
                             {
-                                if (s.Contains("{{hotkey|")) s = CleanHotkeyWrappers(s);
-                                string highlighted = (hotkey != '\0' && hotkey != ' ') ? HighlightHotkeyLetter(s, hotkey) : s;
-                                if (highlighted != s) changed = true;
-                                newList.Add(highlighted);
+                                string cleaned = s.Contains("{{hotkey|") ? CleanHotkeyWrappers(s) : s;
+                                if (cleaned != s) changed = true;
+                                newList.Add(cleaned);
                                 continue;
                             }
 
@@ -21241,16 +23240,13 @@ namespace RussianLocalization
 
                             if (!string.IsNullOrEmpty(tr) && tr != cleanS)
                             {
-                                if (hotkey != '\0' && hotkey != ' ')
-                                    tr = HighlightHotkeyLetter(tr, hotkey);
-                                newList.Add(tr);
+                                newList.Add(CapitalizeActionText(tr));
                                 changed = true;
                             }
                             else
                             {
-                                string opt = (hotkey != '\0' && hotkey != ' ') ? HighlightHotkeyLetter(cleanS, hotkey) : cleanS;
-                                if (opt != s) changed = true;
-                                newList.Add(opt);
+                                if (cleanS != s) changed = true;
+                                newList.Add(cleanS);
                             }
                         }
 
@@ -21270,11 +23266,7 @@ namespace RussianLocalization
 
                             if (ContainsCyrillic(s))
                             {
-                                if (s.Contains("{{hotkey|")) s = CleanHotkeyWrappers(s);
-                                if (hotkey != '\0' && hotkey != ' ')
-                                    list[j] = HighlightHotkeyLetter(s, hotkey);
-                                else
-                                    list[j] = s;
+                                list[j] = s.Contains("{{hotkey|") ? CleanHotkeyWrappers(s) : s;
                                 continue;
                             }
 
@@ -21288,16 +23280,11 @@ namespace RussianLocalization
 
                             if (!string.IsNullOrEmpty(tr) && tr != cleanS)
                             {
-                                if (hotkey != '\0' && hotkey != ' ')
-                                    tr = HighlightHotkeyLetter(tr, hotkey);
-                                list[j] = tr;
+                                list[j] = CapitalizeActionText(tr);
                             }
                             else
                             {
-                                if (hotkey != '\0' && hotkey != ' ')
-                                    list[j] = HighlightHotkeyLetter(cleanS, hotkey);
-                                else
-                                    list[j] = cleanS;
+                                list[j] = cleanS;
                             }
                         }
                     }
@@ -21314,11 +23301,7 @@ namespace RussianLocalization
 
                             if (ContainsCyrillic(s))
                             {
-                                if (s.Contains("{{hotkey|")) s = CleanHotkeyWrappers(s);
-                                if (hotkey != '\0' && hotkey != ' ')
-                                    arr[j] = HighlightHotkeyLetter(s, hotkey);
-                                else
-                                    arr[j] = s;
+                                arr[j] = s.Contains("{{hotkey|") ? CleanHotkeyWrappers(s) : s;
                                 continue;
                             }
 
@@ -21332,16 +23315,11 @@ namespace RussianLocalization
 
                             if (!string.IsNullOrEmpty(tr) && tr != cleanS)
                             {
-                                if (hotkey != '\0' && hotkey != ' ')
-                                    tr = HighlightHotkeyLetter(tr, hotkey);
-                                arr[j] = tr;
+                                arr[j] = CapitalizeActionText(tr);
                             }
                             else
                             {
-                                if (hotkey != '\0' && hotkey != ' ')
-                                    arr[j] = HighlightHotkeyLetter(cleanS, hotkey);
-                                else
-                                    arr[j] = cleanS;
+                                arr[j] = cleanS;
                             }
                         }
                     }
@@ -22259,6 +24237,7 @@ namespace RussianLocalization
                 UnityEngine.Object.DontDestroyOnLoad(_runtimeTranslatorGO);
 
                 _runtimeTranslator = _runtimeTranslatorGO.AddComponent<RuntimeTranslator>();
+                try { _runtimeTranslatorGO.AddComponent<ZoneTextSweepRunner>(); } catch { }
 
                 UnityEngine.Debug.Log("[RussianLocalization] RuntimeTranslator spawned (catch-async-UIToolkit fallback).");
 
@@ -22317,8 +24296,15 @@ namespace RussianLocalization
             private static readonly object[] EmptyArgs = new object[0];
 
             private static bool _scanDiagLogged;
-
             private static int _diagTranslatedCount;
+            private int _emptyScanCount;
+            private float _currentScanInterval = ScanIntervalSeconds;
+            private static bool _uiUtilityResolved;
+            private static System.Type _uiUtilityType;
+            private static System.Reflection.FieldInfo _uiUtilityCacheField;
+            private static System.Reflection.FieldInfo _uiUtilityListField;
+            private static System.Type _cachedPanelType;
+            private static System.Reflection.PropertyInfo _cachedVisualTreeProp;
 
 
 
@@ -22329,19 +24315,26 @@ namespace RussianLocalization
                 if (_instance != null)
                 {
                     _instance._fullScanDone = false;
+                    _instance._emptyScanCount = 0;
+                    _instance._currentScanInterval = ScanIntervalSeconds;
                 }
+                _uiUtilityResolved = false;
+                _uiUtilityType = null;
+                _uiUtilityCacheField = null;
+                _uiUtilityListField = null;
             }
 
 
 
             private void Start()
-
             {
-
                 _instance = this;
-
                 ResolveUITypes();
+            }
 
+            private void OnApplicationQuit()
+            {
+                try { TranslationEngine.FlushLogsNow(); } catch { }
             }
 
 
@@ -22483,14 +24476,22 @@ namespace RussianLocalization
                 // Это убирает просадку FPS — задержка 0.25с глазу незаметна.
 
                 _scanAccum += Time.unscaledDeltaTime;
-
-                if (_scanAccum < ScanIntervalSeconds) return;
-
+                if (_scanAccum < _currentScanInterval) return;
                 _scanAccum = 0f;
-
-
-
-                try { ScanAllActiveUIDocuments(); } catch { }
+                int foundUi = 0;
+                try { foundUi = ScanAllActiveUIDocuments(); } catch { }
+                if (foundUi > 0)
+                {
+                    _emptyScanCount = 0;
+                    _currentScanInterval = ScanIntervalSeconds;
+                }
+                else
+                {
+                    _emptyScanCount++;
+                    if (_emptyScanCount >= 40) _currentScanInterval = 10f;
+                    else if (_emptyScanCount >= 16) _currentScanInterval = 4f;
+                    else if (_emptyScanCount >= 6) _currentScanInterval = 1f;
+                }
 
             }
 
@@ -22595,34 +24596,54 @@ namespace RussianLocalization
 
             // чтобы динамически обновляемый текст (лог, HP, описания) тоже подхватывался.
 
-            private static void ScanAllActiveUIDocuments()
+            private static System.Reflection.PropertyInfo GetPanelVisualTreeProperty(object panel)
             {
-                if (!TranslationEngine.IsEnabled) return;
+                if (panel == null) return null;
+                System.Type pt = panel.GetType();
+                if (ReferenceEquals(pt, _cachedPanelType)) return _cachedVisualTreeProp;
+                _cachedPanelType = pt;
+                _cachedVisualTreeProp = pt.GetProperty("visualTree", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                return _cachedVisualTreeProp;
+            }
+
+            private static int ScanAllActiveUIDocuments()
+            {
+                if (!TranslationEngine.IsEnabled) return 0;
 
                 // 1. Прямое сканирование всех активных UI Toolkit панелей через UIElementsUtility
+                if (!_uiUtilityResolved)
+                {
+                    _uiUtilityResolved = true;
+                    try
+                    {
+                        foreach (var ass in System.AppDomain.CurrentDomain.GetAssemblies())
+                        {
+                            _uiUtilityType = ass.GetType("UnityEngine.UIElements.UIElementsUtility");
+                            if (_uiUtilityType != null) break;
+                        }
+                        if (_uiUtilityType != null)
+                        {
+                            _uiUtilityCacheField = _uiUtilityType.GetField("s_UIElementsCache", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                            _uiUtilityListField = _uiUtilityType.GetField("s_PanelsIterationList", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                        }
+                    }
+                    catch { }
+                }
                 int panelCount = 0;
                 try
                 {
-                    System.Type utilityType = null;
-                    foreach (var ass in System.AppDomain.CurrentDomain.GetAssemblies())
+                    if (_uiUtilityType != null)
                     {
-                        utilityType = ass.GetType("UnityEngine.UIElements.UIElementsUtility");
-                        if (utilityType != null) break;
-                    }
-                    if (utilityType != null)
-                    {
-                        // Сканируем кэш-словарь
-                        var cacheField = utilityType.GetField("s_UIElementsCache", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
-                        if (cacheField != null)
+                        if (_uiUtilityCacheField != null)
                         {
-                            var dict = cacheField.GetValue(null) as System.Collections.IDictionary;
+                            var dict = _uiUtilityCacheField.GetValue(null) as System.Collections.IDictionary;
                             if (dict != null)
                             {
                                 var values = dict.Values;
                                 foreach (var panel in values)
                                 {
                                     if (panel == null) continue;
-                                    var visualTreeProp = panel.GetType().GetProperty("visualTree", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                                    var visualTreeProp = GetPanelVisualTreeProperty(panel);
                                     if (visualTreeProp == null) continue;
                                     var root = visualTreeProp.GetValue(panel);
                                     if (root == null) continue;
@@ -22633,24 +24654,20 @@ namespace RussianLocalization
                         }
 
                         // Сканируем список для итерации ТОЛЬКО если в кэше ничего не найдено
-                        if (panelCount == 0)
+                        if (panelCount == 0 && _uiUtilityListField != null)
                         {
-                            var listField = utilityType.GetField("s_PanelsIterationList", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
-                            if (listField != null)
+                            var list = _uiUtilityListField.GetValue(null) as System.Collections.IList;
+                            if (list != null)
                             {
-                                var list = listField.GetValue(null) as System.Collections.IList;
-                                if (list != null)
+                                foreach (var panel in list)
                                 {
-                                    foreach (var panel in list)
-                                    {
-                                        if (panel == null) continue;
-                                        var visualTreeProp = panel.GetType().GetProperty("visualTree", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-                                        if (visualTreeProp == null) continue;
-                                        var root = visualTreeProp.GetValue(panel);
-                                        if (root == null) continue;
-                                        WalkVisualTree(root, 0);
-                                        panelCount++;
-                                    }
+                                    if (panel == null) continue;
+                                    var visualTreeProp = GetPanelVisualTreeProperty(panel);
+                                    if (visualTreeProp == null) continue;
+                                    var root = visualTreeProp.GetValue(panel);
+                                    if (root == null) continue;
+                                    WalkVisualTree(root, 0);
+                                    panelCount++;
                                 }
                             }
                         }
@@ -22658,12 +24675,12 @@ namespace RussianLocalization
                 }
                 catch (Exception ex)
                 {
-                    try { System.IO.File.WriteAllText("C:\\Users\\Lecoo\\AppData\\LocalLow\\Freehold Games\\CavesOfQud\\uielements_debug_err.txt", ex.ToString()); } catch {}
+                    try { UnityEngine.Debug.LogWarning("[RussianLocalization] RuntimeTranslator scan error: " + ex.Message); } catch {}
                 }
 
                 // Если панели уже обработаны через UIElementsUtility, тяжелый поиск по всей сцене пропускаем
-                if (panelCount > 0) return;
-                if (_rootProp == null || _cachedUIDocumentType == null) return;
+                if (panelCount > 0) return panelCount;
+                if (_rootProp == null || _cachedUIDocumentType == null) return 0;
 
 
 
@@ -22752,21 +24769,14 @@ namespace RussianLocalization
                 // Однократная диагностика после первого прохода: сколько документов и переводов.
 
                 if (!_scanDiagLogged)
-
                 {
-
                     _scanDiagLogged = true;
-
                     UnityEngine.Debug.Log("[RussianLocalization] RuntimeTranslator scan: panels=" + panelCount + ", docs=" + docCount +
-
                         ", generic=" + (_findDocumentMethod != null) +
-
                         ", textElementType=" + (_cachedTextElementType != null) +
-
                         ", translatedThisPass=" + _diagTranslatedCount);
-
                 }
-
+                return panelCount + docCount;
             }
 
 
@@ -23747,15 +25757,28 @@ namespace RussianLocalization
             public static string TranslateTextStrict(string text)
             {
             if (!TranslationEngine.IsEnabled) return text;
+            if (DiasporaCompositeDisplay.TryGetNativeBear(text, out string nativeBear)) return ResolveCommandKeyPlaceholders(nativeBear);
+            string finalCacheKey = text;
+            string cachedFinalStrict;
+            if (finalCacheKey != null && finalTranslateTextStrictCache.TryGetValue(finalCacheKey, out cachedFinalStrict))
+                return cachedFinalStrict;
             text = NormalizeWrappedFaction(text);
             string canyon = Patches.CanyonTravelText.Repair(text);
             if (!string.Equals(canyon, text, StringComparison.Ordinal)) return canyon;
             if (TranslationEngine.IsEnabled && TryTranslateFixedUiText(text, out string warning)) return warning;
             if (Base213DisplayText.TryGet(text, out string base213Text)) return ResolveCommandKeyPlaceholders(base213Text);
             if (DiasporaOptionalText.TryGet(text, out string dlcText)) return ResolveCommandKeyPlaceholders(dlcText);
+            if (IsEnabled && LiquidQuantityDisplay.TryTranslate(text, out string measuredLiquid))
+            {
+                LogAllGameplayText(text, measuredLiquid, "TranslateTextStrict");
+                if (finalCacheKey != null && finalTranslateTextStrictCache.Count < FinalCacheMaxEntries)
+                    finalTranslateTextStrictCache[finalCacheKey] = measuredLiquid;
+                return measuredLiquid;
+            }
                 if (!TranslationEngine.IsEnabled) return text;
                 long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
                 string translated = Patches.CanyonTravelText.Repair(PolishObservedProse(text, TranslateTextStrictCore(text)));
+                translated = MorphologyService.FixNumeralAgreement(translated);
                 long stopTicks = System.Diagnostics.Stopwatch.GetTimestamp();
                 double elapsedMs = (stopTicks - startTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
@@ -23766,7 +25789,10 @@ namespace RussianLocalization
 
                 TranslationEngine.LogAllGameplayText(text, translated, "TranslateTextStrict");
 
-                return ResolveCommandKeyPlaceholders(translated);
+                string finalStrict = ResolveCommandKeyPlaceholders(translated);
+                if (finalCacheKey != null && finalStrict != null && finalTranslateTextStrictCache.Count < FinalCacheMaxEntries)
+                    finalTranslateTextStrictCache[finalCacheKey] = finalStrict;
+                return finalStrict;
             }
 
 
@@ -23778,11 +25804,20 @@ namespace RussianLocalization
 
             if (string.IsNullOrEmpty(text)) return text;
             EnsureInitialized();
+            text = PreprocessObservedText(text);
+            string concatenatedStrictRu;
+            if (TryTranslateConcatenatedSentences(text, out concatenatedStrictRu)) return concatenatedStrictRu;
+            string pronounStrictRu;
+            if (TryTranslatePronounTemplate(text, out pronounStrictRu)) return pronounStrictRu;
+            if (text.IndexOf('<') < 0 && text.IndexOf('{') < 0 && text.IndexOf('&') < 0)
+                text = TransliterateMixedScriptTokens(text);
 
 
 
             if (InternalGameKeys.Contains(text.Trim()) || IsKeyInBrackets(text)) return text;
             if (TryTranslateKnownRichWidget(text, out string richWidget)) return richWidget;
+            string emoteComposite;
+            if (TranslationEngine.TryTranslateEmoteComposite(text, out emoteComposite)) return emoteComposite;
 
             string strictTradeRu;
             if (TryTranslateTradeOffer(text, out strictTradeRu))
@@ -23810,6 +25845,24 @@ namespace RussianLocalization
             string modernUITranslated = TryTranslateModernUI(text, out success);
 
             if (success) return modernUITranslated;
+
+            // Точные словарные строки с завершающей пунктуацией должны находиться до
+            // паттернов: ExtractCoreText срезает финальную точку, и фраза вроде
+            // "... the attack's chance to cause bleeding is 100%." уходила в generic
+            // possessive pattern, переставлявший части предложения.
+            string fullStrictTrimmed = text.Trim();
+            if (fullStrictTrimmed.Length > 0)
+            {
+                string fullStrictExact;
+                if (staticDictionary.TryGetValue(fullStrictTrimmed, out fullStrictExact) && !string.IsNullOrEmpty(fullStrictExact))
+                {
+                    fullStrictExact = MorphologyService.ApplyMorphMarkers(fullStrictExact);
+                    int fullLead = text.IndexOf(fullStrictTrimmed, StringComparison.Ordinal);
+                    if (fullLead >= 0)
+                        return text.Substring(0, fullLead) + fullStrictExact + text.Substring(fullLead + fullStrictTrimmed.Length);
+                    return fullStrictExact;
+                }
+            }
 
             bool factionSuccess;
             if (text.StartsWith("{{", StringComparison.Ordinal))
@@ -23853,9 +25906,22 @@ namespace RussianLocalization
 
             }
 
+            // Строки с Qud-разметкой ({{y|...}}, {{C|...}} и т.п.), не совпавшие с
+            // точным ключом/паттерном целиком, переводим через разметочный проход:
+            // он сохраняет обёртки и вложенные цветовые теги.
+            if (text.TrimStart().StartsWith("{{", StringComparison.Ordinal) && text.IndexOf('|') >= 0)
+            {
+                string strictMarkupTranslated = TranslateMarkup(text);
+                if (!string.IsNullOrEmpty(strictMarkupTranslated) && strictMarkupTranslated != text)
+                    return strictMarkupTranslated;
+            }
 
-
-            if (!ContainsEnglish(text)) return text;
+            {
+                bool hasCyrS, hasEngS;
+                ScanAlpha(text, out hasCyrS, out hasEngS);
+                if (!hasEngS) return text;
+                if (hasCyrS && !HasLowerLatinProse(text)) return text;
+            }
 
 
 

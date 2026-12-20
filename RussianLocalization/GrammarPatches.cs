@@ -9,7 +9,7 @@ namespace RussianLocalization.Patches
     {
         public static bool Prefix(string word, bool PrependSpace, ref string __result)
         {
-            if (string.IsNullOrEmpty(word)) return true;
+            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled || string.IsNullOrEmpty(word)) return true;
 
             if (Regex.IsMatch(word, @"[а-яА-ЯёЁ]"))
             {

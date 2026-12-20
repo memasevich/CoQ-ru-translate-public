@@ -358,7 +358,7 @@ namespace RussianLocalization
         // Действуем только там, где форма однозначно неверна (им./вин. падеж), чтобы не
         // ломать правильные родительные контексты ("в течение 3 раундов", "более 2 раундов").
         private static readonly Regex NumeralNounRegex = new Regex(
-            @"(?<![\p{L}\d-])(\d{1,5})((?:\s+|&[a-zA-Z]|<color=[^>]*>|</color>|\}\}|\{\{[^{}]*?\|)+)([А-Яа-яЁё][А-Яа-яЁё\-]{1,})",
+            @"(?<![\p{L}\d.,-])(\d{1,5})((?:\s+|&[a-zA-Z]|<color=[^>]*>|</color>|\}\}|\{\{[^{}]*?\|)+)([А-Яа-яЁё][А-Яа-яЁё\-]{1,})",
             RegexOptions.Compiled);
 
         private static readonly Regex OnAbbrevRegex = new Regex(@"(\}\}|\d)ОН(?![а-яёА-ЯЁ])", RegexOptions.Compiled);
@@ -467,6 +467,10 @@ namespace RussianLocalization
 
                 text = DurationCountRegex.Replace(text, FixDurationCount);
 
+                // Единица объёма "драм": словарь форм путает "драмы" с ж.р. "драма",
+                // поэтому доводим числительное согласование для драм отдельным проходом.
+                text = DramCountRegex.Replace(text, FixDramCountMatch);
+
                 // "50ОН" -> "50 ОН" (стоимость навыка в дереве навыков).
                 text = OnAbbrevRegex.Replace(text, "$1 ОН");
 
@@ -479,6 +483,20 @@ namespace RussianLocalization
             {
                 return text;
             }
+        }
+
+        private static readonly Regex DramCountRegex = new Regex(
+            @"(?<![\d.,])(?<num>\d+)(?<mid>(?:\}\}|</color>|&[A-Za-z])*\s*)(?<word>драм(?:а|ы|ов)?)(?![а-яёА-ЯЁ])",
+            RegexOptions.Compiled);
+
+        private static string FixDramCountMatch(Match m)
+        {
+            int num;
+            if (!int.TryParse(m.Groups["num"].Value, out num)) return m.Value;
+            int n100 = num % 100, n10 = num % 10;
+            string form = (n100 >= 11 && n100 <= 14) || n10 == 0 || n10 >= 5
+                ? "драмов" : (n10 == 1 ? "драм" : "драма");
+            return m.Groups["num"].Value + m.Groups["mid"].Value + form;
         }
 
         private static string FixNumeralMatch(Match m)
@@ -558,7 +576,11 @@ namespace RussianLocalization
             else if (n1 >= 2 && n1 <= 4 && (n2 < 12 || n2 > 14))
             {
                 // 2-4: именительный/винительный -> родительный ед.ч. ("4 раунда").
+                // Родительный мн.ч. тоже переводим в родительный ед.ч.
+                // ("2 порций" -> "2 порции"), иначе UI показывает неверную форму.
                 if (nomOrAcc)
+                    result = GetForm(fe.Sg, (int)MorphCase.Gen);
+                else if (!matchedSg && caseIdx == (int)MorphCase.Gen)
                     result = GetForm(fe.Sg, (int)MorphCase.Gen);
             }
             else
@@ -683,12 +705,19 @@ namespace RussianLocalization
         private static bool IsAdjectiveBase(string word)
         {
             if (string.IsNullOrEmpty(word)) return false;
-            string w = word.ToLower();
+            string w = word.ToLower().Replace('\u0001', '-');
+            if (w.EndsWith("-то")) w = w.Substring(0, w.Length - 3);
+            else if (w.EndsWith("-либо")) w = w.Substring(0, w.Length - 5);
+            else if (w.EndsWith("-нибудь")) w = w.Substring(0, w.Length - 7);
             return w.EndsWith("ый") || w.EndsWith("ий") || w.EndsWith("ой") ||
                    w.EndsWith("ая") || w.EndsWith("яя") ||
                    w.EndsWith("ое") || w.EndsWith("ее") ||
                    w.EndsWith("ые") || w.EndsWith("ие") ||
-                   w.EndsWith("ья") || w.EndsWith("ье") || w.EndsWith("ьи");
+                   w.EndsWith("ья") || w.EndsWith("ье") || w.EndsWith("ьи") ||
+                   w.EndsWith("ого") || w.EndsWith("его") || w.EndsWith("ому") || w.EndsWith("ему") ||
+                   w.EndsWith("ым") || w.EndsWith("им") || w.EndsWith("ую") || w.EndsWith("юю") ||
+                   w.EndsWith("ей") || w.EndsWith("их") || w.EndsWith("ых") ||
+                   w.EndsWith("ими") || w.EndsWith("ыми");
         }
 
         // Возвратный постфикс -ся прячет прилагательное/причастное окончание: "светящаяся"
@@ -715,6 +744,73 @@ namespace RussianLocalization
         // и обязателен для согласования. Тогда прилагательное НЕ имеет права оставить свой род:
         // игра склеивает "brackish" + "water" из разных словарных статей, и на входе оказывается
         // рассогласованное "солоноватый вода" — по-русски определение обязано стать "солоноватой".
+        private static readonly string[] ObliqueAdjSuffixes = new string[]
+        {
+            "ого", "его", "ому", "ему", "ыми", "ими", "ых", "их", "ую", "юю",
+            "ым", "им", "ом", "ем", "ой", "ей", "ые", "ие", "ая", "яя", "ое", "ее"
+        };
+
+        // An already-declined adjective ("сострадательного", "сегментированной")
+        // was not found in forms_dictionary by exact form key and got treated as a
+        // lemma ("сострадательного" + "ого"). Recover the lemma from the paradigm
+        // and remember the source gender/number, so the requested case is read
+        // from the correct paradigm slot instead of applying an ending twice.
+        private static bool TryResolveObliqueAdjective(string word, MorphGender preferredGender, out FormsEntry fe, out MorphGender sourceGender, out MorphNumber sourceNumber)
+        {
+            fe = null;
+            sourceGender = preferredGender;
+            sourceNumber = MorphNumber.Singular;
+            if (string.IsNullOrEmpty(word) || word.Length < 5) return false;
+            string lower = word.ToLowerInvariant();
+            string stem = null;
+            for (int s = 0; s < ObliqueAdjSuffixes.Length; s++)
+            {
+                string suf = ObliqueAdjSuffixes[s];
+                if (lower.EndsWith(suf, StringComparison.Ordinal) && lower.Length - suf.Length >= 2)
+                {
+                    stem = word.Substring(0, word.Length - suf.Length);
+                    break;
+                }
+            }
+            if (stem == null) return false;
+            string[] candidates = { stem + "ый", stem + "ий", stem + "ой" };
+            for (int ci = 0; ci < candidates.Length; ci++)
+            {
+                string cand = candidates[ci];
+                if (string.Equals(cand, word, StringComparison.OrdinalIgnoreCase)) continue;
+                bool aliasPlural;
+                FormsEntry candFe = ResolveForms(cand, out aliasPlural);
+                if (candFe == null || candFe.Kind != FormsKind.Adjective) continue;
+                string[][] arrays = { candFe.M, candFe.F, candFe.N, candFe.Pl };
+                MorphGender[] genders = { MorphGender.Masc, MorphGender.Fem, MorphGender.Neut, MorphGender.Neut };
+                bool found = false;
+                bool foundPlural = false;
+                var matchedGenders = new List<MorphGender>(3);
+                for (int a = 0; a < arrays.Length; a++)
+                {
+                    string[] arr = arrays[a];
+                    if (arr == null) continue;
+                    for (int j = 0; j < arr.Length && j < 6; j++)
+                    {
+                        if (string.IsNullOrEmpty(arr[j])) continue;
+                        if (!string.Equals(arr[j], word, StringComparison.OrdinalIgnoreCase)) continue;
+                        found = true;
+                        if (a == 3) foundPlural = true;
+                        else if (!matchedGenders.Contains(genders[a])) matchedGenders.Add(genders[a]);
+                        break;
+                    }
+                }
+                if (!found) continue;
+                fe = candFe;
+                sourceNumber = foundPlural ? MorphNumber.Plural : MorphNumber.Singular;
+                if (foundPlural) sourceGender = MorphGender.Masc;
+                else if (matchedGenders.Contains(preferredGender)) sourceGender = preferredGender;
+                else if (matchedGenders.Count > 0) sourceGender = matchedGenders[0];
+                return true;
+            }
+            return false;
+        }
+
         private static string DeclineSingleWord(string word, MorphGender gender, MorphCase targetCase, MorphNumber number, bool animate = false, bool genderFromHead = false)
         {
             if (string.IsNullOrEmpty(word)) return word;
@@ -739,6 +835,7 @@ namespace RussianLocalization
             if (suffix.Length > 0) clean = clean.Substring(0, clean.Length - suffix.Length);
 
             if (string.IsNullOrEmpty(clean)) return word;
+            clean = clean.Replace('\u0001', '-');
 
             // Числовой токен склонению не подлежит НИКОГДА. Decline() уже отсекает строки,
             // целиком состоящие из цифр, но фраза вида "5 против 7" туда не попадает: она
@@ -759,6 +856,39 @@ namespace RussianLocalization
                 clean = clean.Substring(0, clean.Length - 2);
             }
 
+            // Неопределённые местоимения с постфиксом -то/-либо/-нибудь: уже косвенную форму
+            // ("какого-то") не трогаем, именительную склоняем по основе и возвращаем постфикс.
+            int indefIdx = clean.EndsWith("-то", StringComparison.OrdinalIgnoreCase) ? clean.Length - 3
+                : clean.EndsWith("-либо", StringComparison.OrdinalIgnoreCase) ? clean.Length - 5
+                : clean.EndsWith("-нибудь", StringComparison.OrdinalIgnoreCase) ? clean.Length - 8 : -1;
+            if (indefIdx > 0)
+            {
+                string indefCore = clean.Substring(0, indefIdx);
+                string indefSuffix = clean.Substring(indefIdx);
+                string lowCore = indefCore.ToLowerInvariant();
+                bool oblique = lowCore.EndsWith("ого") || lowCore.EndsWith("его") || lowCore.EndsWith("ому") ||
+                    lowCore.EndsWith("ему") || lowCore.EndsWith("ым") || lowCore.EndsWith("им") ||
+                    lowCore.EndsWith("ую") || lowCore.EndsWith("юю") || lowCore.EndsWith("ой") ||
+                    lowCore.EndsWith("ей") || lowCore.EndsWith("их") || lowCore.EndsWith("ых") ||
+                    lowCore.EndsWith("ими") || lowCore.EndsWith("ыми");
+                if (oblique) return word;
+                string declinedCore = DeclineSingleWord(indefCore, gender, targetCase, number, animate, genderFromHead);
+                return prefix + declinedCore + indefSuffix + suffix;
+            }
+
+            // Числительные-кванторы: несколько/сколько/столько склоняются по адъективному типу,
+            // но в словарях их парадигм нет, и правила давали «несколька».
+            string qLow = clean.ToLowerInvariant();
+            if (qLow == "несколько" || qLow == "сколько" || qLow == "столько")
+            {
+                string[] qForms = qLow == "несколько"
+                    ? new[] { "несколько", "нескольких", "нескольким", "несколько", "несколькими", "нескольких" }
+                    : qLow == "сколько"
+                        ? new[] { "сколько", "скольких", "скольким", "сколько", "сколькими", "скольких" }
+                        : new[] { "столько", "стольких", "стольким", "столько", "столькими", "стольких" };
+                return prefix + qForms[(int)targetCase] + suffix;
+            }
+
             string declined = null;
 
             // 0. Сгенерированный словарь полных парадигм (pymorphy3) — самый точный источник.
@@ -769,6 +899,31 @@ namespace RussianLocalization
             if (fe == null && reflexive.Length > 0)
             {
                 fe = ResolveForms(clean + reflexive, out aliasPlural);
+            }
+            if (fe == null && IsAdjective(clean))
+            {
+                FormsEntry obliqueFe;
+                MorphGender obliqueGender;
+                MorphNumber obliqueNumber;
+                if (TryResolveObliqueAdjective(clean, gender, out obliqueFe, out obliqueGender, out obliqueNumber))
+                {
+                    fe = obliqueFe;
+                    aliasPlural = obliqueNumber == MorphNumber.Plural;
+                    gender = obliqueGender;
+                    if (number == MorphNumber.Singular && obliqueNumber == MorphNumber.Plural)
+                        number = MorphNumber.Plural;
+                }
+            }
+            if (fe != null && targetCase != MorphCase.Nom)
+            {
+                string targetExistingSg = GetForm(fe.Sg, (int)targetCase);
+                string targetExistingPl = GetForm(fe.Pl, (int)targetCase);
+                string targetExisting = number == MorphNumber.Plural ? targetExistingPl : targetExistingSg;
+                if (!string.IsNullOrEmpty(targetExisting) &&
+                    string.Equals(targetExisting, clean, StringComparison.OrdinalIgnoreCase))
+                {
+                    return word;
+                }
             }
             if (fe != null)
             {
@@ -1127,6 +1282,13 @@ namespace RussianLocalization
             { "из-под", MorphCase.Gen }
         };
 
+        private static readonly HashSet<string> MeasureHeadWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "драм", "дозы", "щепотка", "чуточка", "капля", "кусочек", "горстка", "горсть", "пригоршня",
+            "чашка", "стакан", "ложка", "миска", "кувшин", "бутыль", "фляга", "бурдюк", "мешок",
+            "связка", "пара", "куча", "порция", "глоток", "ломоть", "пучок", "щепоть"
+        };
+
         private static readonly HashSet<string> HeadStopWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "из", "от", "до", "без", "для", "у", "около", "возле", "мимо", "после", "к", "по",
@@ -1239,6 +1401,220 @@ namespace RussianLocalization
             return last == 'о' || last == 'е';
         }
 
+        private static string DeclinePronoun(string nominative, MorphCase targetCase)
+        {
+            if (string.IsNullOrEmpty(nominative)) return null;
+            string w = nominative.Trim().ToLowerInvariant();
+            string[] forms;
+            switch (w)
+            {
+                case "вы": forms = new[] { "вы", "вас", "вам", "вас", "вами", "вас" }; break;
+                case "ты": forms = new[] { "ты", "тебя", "тебе", "тебя", "тобой", "тебе" }; break;
+                case "я": forms = new[] { "я", "меня", "мне", "меня", "мной", "мне" }; break;
+                case "мы": forms = new[] { "мы", "нас", "нам", "нас", "нами", "нас" }; break;
+                case "он": forms = new[] { "он", "его", "ему", "его", "им", "нём" }; break;
+                case "она": forms = new[] { "она", "её", "ей", "её", "ей", "ней" }; break;
+                case "оно": forms = new[] { "оно", "его", "ему", "его", "им", "нём" }; break;
+                case "они": forms = new[] { "они", "их", "им", "их", "ими", "них" }; break;
+                default: return null;
+            }
+            string res = forms[(int)targetCase];
+            if (char.IsUpper(nominative.Trim()[0]) && res.Length > 0)
+                res = char.ToUpperInvariant(res[0]) + res.Substring(1);
+            return res;
+        }
+
+        private static string DeclinePossessivePronounForm(string pLower, MorphGender g, MorphNumber n, MorphCase c)
+        {
+            bool my = pLower.StartsWith("мо") || pLower.StartsWith("тв");
+            bool nash = pLower.StartsWith("на");
+            string stem = my ? "м" : (nash ? "наш" : "ваш");
+            if (my)
+            {
+                if (n == MorphNumber.Plural)
+                {
+                    switch (c)
+                    {
+                        case MorphCase.Nom: case MorphCase.Acc: return "мои";
+                        case MorphCase.Gen: case MorphCase.Prep: return "моих";
+                        case MorphCase.Dat: return "моим";
+                        case MorphCase.Ins: return "моими";
+                    }
+                }
+                if (g == MorphGender.Fem)
+                {
+                    switch (c)
+                    {
+                        case MorphCase.Nom: return "моя";
+                        case MorphCase.Gen: case MorphCase.Dat: case MorphCase.Ins: case MorphCase.Prep: return "моей";
+                        case MorphCase.Acc: return "мою";
+                    }
+                }
+                if (g == MorphGender.Neut)
+                {
+                    switch (c)
+                    {
+                        case MorphCase.Nom: case MorphCase.Acc: return "моё";
+                        case MorphCase.Gen: return "моего";
+                        case MorphCase.Dat: return "моему";
+                        case MorphCase.Ins: return "моим";
+                        case MorphCase.Prep: return "моём";
+                    }
+                }
+                switch (c)
+                {
+                    case MorphCase.Nom: case MorphCase.Acc: return "мой";
+                    case MorphCase.Gen: return "моего";
+                    case MorphCase.Dat: return "моему";
+                    case MorphCase.Ins: return "моим";
+                    case MorphCase.Prep: return "моём";
+                }
+            }
+            string b = nash ? "наш" : "ваш";
+            string femN = nash ? "наша" : "ваша";
+            if (n == MorphNumber.Plural)
+            {
+                switch (c)
+                {
+                    case MorphCase.Nom: case MorphCase.Acc: return b + "и";
+                    case MorphCase.Gen: case MorphCase.Prep: return b + "их";
+                    case MorphCase.Dat: return b + "им";
+                    case MorphCase.Ins: return b + "ими";
+                }
+            }
+            if (g == MorphGender.Fem)
+            {
+                switch (c)
+                {
+                    case MorphCase.Nom: return femN;
+                    case MorphCase.Gen: case MorphCase.Dat: case MorphCase.Ins: case MorphCase.Prep: return b + "ей";
+                    case MorphCase.Acc: return b + "у";
+                }
+            }
+            if (g == MorphGender.Neut)
+            {
+                switch (c)
+                {
+                    case MorphCase.Nom: case MorphCase.Acc: return b + "е";
+                    case MorphCase.Gen: return b + "его";
+                    case MorphCase.Dat: return b + "ему";
+                    case MorphCase.Ins: return b + "им";
+                    case MorphCase.Prep: return b + "ем";
+                }
+            }
+            switch (c)
+            {
+                case MorphCase.Nom: case MorphCase.Acc: return b;
+                case MorphCase.Gen: return b + "его";
+                case MorphCase.Dat: return b + "ему";
+                case MorphCase.Ins: return b + "им";
+                case MorphCase.Prep: return b + "ем";
+            }
+            return b;
+        }
+
+        private static bool TryDeclinePossessivePhrase(string phrase, MorphCase targetCase, MorphNumber number, out string result)
+        {
+            result = null;
+            if (string.IsNullOrEmpty(phrase)) return false;
+            Match m = Regex.Match(phrase,
+                @"^(?<p>его|её|ее|их|ваш|ваша|ваше|ваши|мой|моя|моё|мое|мои|твой|твоя|твоё|твое|твои|наш|наша|наше|наши)\s+(?<rest>.+)$",
+                RegexOptions.IgnoreCase);
+            if (!m.Success) return false;
+            string p = m.Groups["p"].Value;
+            string pLower = p.ToLowerInvariant();
+            string rest = m.Groups["rest"].Value.Trim();
+            if (rest.Length == 0) return false;
+
+            if (pLower == "его" || pLower == "её" || pLower == "ее" || pLower == "их")
+            {
+                MorphNumber rn = number;
+                if (rn == MorphNumber.Singular)
+                {
+                    string lastClean = Regex.Replace(rest, @"<[^>]+>|&[A-Za-z]|[{}]", "").Trim();
+                    string[] ws = lastClean.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (ws.Length > 0)
+                    {
+                        string lastW = ws[ws.Length - 1].Trim('!', ',', '.', '?', ':', ';');
+                        if (lastW.Length > 1 && (lastW.EndsWith("ы", StringComparison.Ordinal) || lastW.EndsWith("и", StringComparison.Ordinal)))
+                            rn = MorphNumber.Plural;
+                    }
+                }
+                string declinedRest = Decline(rest, targetCase, rn, null);
+                result = p + " " + declinedRest;
+                return true;
+            }
+
+            string headClean = Regex.Replace(rest, @"<[^>]+>|&[A-Za-z]|[{}]", "").Trim();
+            string[] headWords = headClean.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (headWords.Length == 0) return false;
+            string head = headWords[headWords.Length - 1].Trim('!', ',', '.', '?', ':', ';');
+            MorphGender g = DetectGenderForWord(head);
+            MorphNumber n = number;
+            if (pLower == "ваши" || pLower == "мои" || pLower == "твои" || pLower == "наши") n = MorphNumber.Plural;
+            else if (n == MorphNumber.Singular && head.Length > 1 &&
+                     (head.EndsWith("ы", StringComparison.Ordinal) || head.EndsWith("и", StringComparison.Ordinal)))
+                n = MorphNumber.Plural;
+            string pForm = DeclinePossessivePronounForm(pLower, g, n, targetCase);
+            if (string.IsNullOrEmpty(pForm)) return false;
+            if (targetCase == MorphCase.Nom && p.Length > 0 && char.IsUpper(p[0]))
+                pForm = char.ToUpperInvariant(pForm[0]) + pForm.Substring(1);
+            string restDecl = Decline(rest, targetCase, n, n == MorphNumber.Singular ? (MorphGender?)g : null);
+            result = pForm + " " + restDecl;
+            return true;
+        }
+
+        private static bool FormEqualsAt(string[] forms, int idx, string word)
+        {
+            return forms != null && idx >= 0 && idx < forms.Length &&
+                   !string.IsNullOrEmpty(forms[idx]) &&
+                   string.Equals(forms[idx], word, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Used by RepairYouSeeOutput to avoid declining an already-accusative
+        // phrase a second time ("эквимакса" -> "эквимаксу"). Checks the first word
+        // of the noun phrase against nominative slots of its paradigm.
+        public static bool IsNominativeWord(string word)
+        {
+            if (string.IsNullOrEmpty(word)) return false;
+            string w = TagPrefixRegex.Replace(word, "");
+            w = TagSuffixRegex.Replace(w, "").Trim();
+            if (string.IsNullOrEmpty(w)) return false;
+            bool aliasPlural;
+            FormsEntry fe = ResolveForms(w, out aliasPlural);
+            if (fe != null)
+            {
+                if (fe.Kind == FormsKind.Noun)
+                {
+                    if (fe.Sg != null && fe.Sg.Length > 0 && string.Equals(fe.Sg[0], w, StringComparison.OrdinalIgnoreCase))
+                        return !aliasPlural;
+                    if (fe.Pl != null && fe.Pl.Length > 0 && string.Equals(fe.Pl[0], w, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                    return false;
+                }
+                if (fe.Kind == FormsKind.Adjective)
+                {
+                    return FormEqualsAt(fe.M, 0, w) || FormEqualsAt(fe.F, 0, w) ||
+                           FormEqualsAt(fe.N, 0, w) || FormEqualsAt(fe.Pl, 0, w);
+                }
+            }
+            if (IsAdjective(w))
+            {
+                string lw = w.ToLowerInvariant();
+                return lw.EndsWith("ый") || lw.EndsWith("ий") || lw.EndsWith("ой") ||
+                       lw.EndsWith("ая") || lw.EndsWith("яя") || lw.EndsWith("ое") ||
+                       lw.EndsWith("ее") || lw.EndsWith("ые") || lw.EndsWith("ие");
+            }
+            // Unknown word: assume nominative only when it has a consonantal
+            // ending; an unresolved -а/-я/-у/-ю form is likely already declined.
+            string lower = w.ToLowerInvariant();
+            if (lower.Length == 0) return false;
+            char last = lower[lower.Length - 1];
+            if (last == 'а' || last == 'я' || last == 'у' || last == 'ю' || last == 'ы' || last == 'и')
+                return false;
+            return true;
+        }
+
         public static string Decline(string nominative, MorphCase targetCase, MorphNumber number = MorphNumber.Singular, MorphGender? forcedGender = null)
         {
             if (string.IsNullOrEmpty(nominative)) return nominative;
@@ -1253,13 +1629,43 @@ namespace RussianLocalization
                 baseNominative = nominative.Substring(0, suffixMatch.Index);
             }
 
-            // Проверки ниже смотрят на текст БЕЗ цветовых кодов Qud. Иначе буква кода принималась
-            // за английский текст, и вся раскрашенная группа ("солоноватый&R &Kсмолистый&R &Bвода")
-            // возвращалась несклонённой. Сами коды остаются в baseNominative — их снимает и
-            // возвращает на место DeclineSingleWord через TagPrefixRegex/TagSuffixRegex.
-            string guardText = baseNominative.IndexOf('&') >= 0
-                ? ColorCodeRegex.Replace(baseNominative, "")
-                : baseNominative;
+            // Punctuation attached to a word must not break pronoun/declension logic:
+            // decline "вы." as "вами." instead of treating it as an unknown noun "выом".
+            var punctMatch = System.Text.RegularExpressions.Regex.Match(baseNominative, @"^(?<core>.*?)(?<punct>[.,!?;:]+)$");
+            if (punctMatch.Success && punctMatch.Groups["core"].Length > 0)
+            {
+                string coreDeclined = Decline(punctMatch.Groups["core"].Value, targetCase, number, forcedGender);
+                if (!string.IsNullOrEmpty(coreDeclined) && coreDeclined != punctMatch.Groups["core"].Value)
+                    return coreDeclined + punctMatch.Groups["punct"].Value + quantitySuffix;
+            }
+            // Местоимения склоняем отдельно: иначе «по вам» превращается в «по выу».
+            string pronounForm = DeclinePronoun(baseNominative, targetCase);
+            if (pronounForm != null) return pronounForm + quantitySuffix;
+
+            // Притяжательные связки: «его клыки», «Ваш фляга» — склоняем зависимую часть,
+            // а местоимение ставим в нужную форму/род.
+            string possessiveResult;
+            if (TryDeclinePossessivePhrase(baseNominative, targetCase, number, out possessiveResult))
+                return possessiveResult + quantitySuffix;
+
+            // Проверки ниже смотрят на текст БЕЗ цветовых кодов и разметки Qud. Иначе буквы
+            // тегов {{Y|...}}, <color=...> и &R принимались за английский текст, и вся
+            // раскрашенная группа возвращалась несклонённой.
+            string guardText = baseNominative;
+            if (guardText.IndexOf('<') >= 0) guardText = Regex.Replace(guardText, @"<[^>]+>", "");
+            if (guardText.IndexOf("{{") >= 0)
+            {
+                guardText = Regex.Replace(guardText, @"\{\{[A-Za-z0-9_&|\[\] -]+\|", "");
+                guardText = guardText.Replace("}}", "").Replace("{{", "");
+            }
+            if (guardText.IndexOf('&') >= 0) guardText = ColorCodeRegex.Replace(guardText, "");
+            guardText = Regex.Replace(guardText, @"\s+", " ").Trim();
+
+            // Аббревиатуры (МЗ, ПБ, УК, СЭ и т.п.) не склоняем: «против МЗ», а не «против МЗа».
+            if (Regex.IsMatch(guardText, @"^[А-ЯЁ]{1,4}$"))
+            {
+                return nominative;
+            }
 
             // Не склоняем слова/фразы, содержащие латинские буквы (имена собственные, английские названия)
             if (System.Text.RegularExpressions.Regex.IsMatch(guardText, "[a-zA-Z]"))
@@ -1301,7 +1707,7 @@ namespace RussianLocalization
                 guardText.Contains(" о ") ||
                 guardText.Contains(" в ") ||
                 guardText.Contains(" на ") ||
-                (guardText.Split(new[] { ' ', '-' }, StringSplitOptions.RemoveEmptyEntries).Length > 4 && !wholeCompoundKnown))
+                (guardText.Split(new[] { ' ', '-' }, StringSplitOptions.RemoveEmptyEntries).Length > 8 && !wholeCompoundKnown))
             {
                 return nominative;
             }
@@ -1360,7 +1766,8 @@ namespace RussianLocalization
                     }
                 }
 
-                string[] rawParts = Regex.Split(baseNominative, @"(\s+|-)", RegexOptions.IgnoreCase);
+                string protectedNominative = Regex.Replace(baseNominative, @"-(то|либо|нибудь)\b", "\u0001$1");
+                string[] rawParts = Regex.Split(protectedNominative, @"(\s+|-)", RegexOptions.IgnoreCase);
 
                 // Фраза, НАЧИНАЮЩАЯСЯ с предлога/союза («с руками», «из кабаньей кожи»), —
                 // предложная группа, а не именная: склонять в ней нечего, а поиск головы
@@ -1435,6 +1842,7 @@ namespace RussianLocalization
 
                 MorphGender phraseGender = forcedGender ?? DetectGenderForWord(headWord);
                 bool phraseAnim = DetectAnimacyForWord(headWord);
+                bool measureHead = MeasureHeadWords.Contains(headWord);
 
                 StringBuilder sb = new StringBuilder();
                 int currentPrepIdx = -1;
@@ -1480,8 +1888,48 @@ namespace RussianLocalization
                         }
                         else if (currentPrepIdx >= 0 && currentPrepCase != MorphCase.Nom)
                         {
-                            // Склоняем зависимые слова после предлога в нужный падеж (например, Gen для "из")
-                            sb.Append(DeclineSingleWord(part, DetectGenderForWord(clean), currentPrepCase, MorphNumber.Singular, DetectAnimacyForWord(clean)));
+                            // Склоняем зависимые слова после предлога в нужный падеж (например, Gen для "из").
+                            // Если это прилагательное, род берём у следующего существительного, а не у самого прилагательного.
+                            MorphGender depGender = DetectGenderForWord(clean);
+                            if (IsAdjective(clean))
+                            {
+                                for (int k = i + 1; k < rawParts.Length; k++)
+                                {
+                                    string nxt = TagPrefixRegex.Replace(rawParts[k], "");
+                                    nxt = TagSuffixRegex.Replace(nxt, "").Trim();
+                                    if (string.IsNullOrEmpty(nxt) || nxt == "-" || IsAdjective(nxt)) continue;
+                                    depGender = IsKnownNoun(nxt) ? DetectGenderForWord(nxt) : phraseGender;
+                                    break;
+                                }
+                            }
+                            sb.Append(DeclineSingleWord(part, depGender, currentPrepCase, MorphNumber.Singular, DetectAnimacyForWord(clean), IsAdjective(clean)));
+                        }
+                        else if (measureHead)
+                        {
+                            string cleanTail = TagPrefixRegex.Replace(part, "");
+                            cleanTail = TagSuffixRegex.Replace(cleanTail, "").Trim();
+                            // Знаки препинания/разметка/числа после счётного слова («драм ──»,
+                            // «драм <-> драм», «драм {{C|0}}») не являются существительными и
+                            // не должны получать падежные окончания («──а»).
+                            if (cleanTail.Length == 0 || !Regex.IsMatch(cleanTail, "[А-Яа-яЁё]"))
+                            {
+                                sb.Append(part);
+                                continue;
+                            }
+                            MorphGender tailGender = DetectGenderForWord(cleanTail);
+                            if (IsAdjective(cleanTail))
+                            {
+                                tailGender = phraseGender;
+                                for (int k = i + 1; k < rawParts.Length; k++)
+                                {
+                                    string nxt = TagPrefixRegex.Replace(rawParts[k], "");
+                                    nxt = TagSuffixRegex.Replace(nxt, "").Trim();
+                                    if (string.IsNullOrEmpty(nxt) || nxt == "-" || IsAdjective(nxt)) continue;
+                                    if (IsKnownNoun(nxt)) tailGender = DetectGenderForWord(nxt);
+                                    break;
+                                }
+                            }
+                            sb.Append(DeclineSingleWord(part, tailGender, MorphCase.Gen, MorphNumber.Singular, DetectAnimacyForWord(cleanTail), IsAdjective(cleanTail)));
                         }
                         else
                         {
@@ -1489,7 +1937,7 @@ namespace RussianLocalization
                         }
                     }
                 }
-                result = sb.ToString();
+                result = sb.ToString().Replace('\u0001', '-');
             }
             else
             {
@@ -2067,6 +2515,42 @@ namespace RussianLocalization
             return text;
         }
 
+        // A pipe inside a Qud color node belongs to that node, not to the
+        // case/agreement argument list. Keep the existing fast path for plain text.
+        private static string[] SplitMorphArguments(string payload)
+        {
+            if (payload.Length > 8192) return null;
+            if (payload.IndexOf("{{", StringComparison.Ordinal) < 0 &&
+                payload.IndexOf("}}", StringComparison.Ordinal) < 0) return payload.Split('|');
+            var parts = new List<string>(4);
+            int depth = 0, start = 0;
+            for (int i = 0; i < payload.Length; ++i)
+            {
+                char c = payload[i];
+                if (c == '{' && i + 1 < payload.Length && payload[i + 1] == '{')
+                { if (++depth > 12) return null; ++i; }
+                else if (c == '}' && i + 1 < payload.Length && payload[i + 1] == '}')
+                { if (--depth < 0) return null; ++i; }
+                else if (c == '|' && depth == 0)
+                { parts.Add(payload.Substring(start, i - start)); start = i + 1; }
+            }
+            if (depth != 0) return null;
+            parts.Add(payload.Substring(start));
+            return parts.ToArray();
+        }
+
+        private static bool IsCompactCaseArgument(string value)
+        {
+            switch (value)
+            {
+                case "nom": case "nominative": case "gen": case "genitive":
+                case "dat": case "dative": case "acc": case "accusative":
+                case "ins": case "instrumental": case "prep": case "prepositional":
+                    return true;
+                default: return false;
+            }
+        }
+
         public static string ApplyMorphMarkers(string text)
         {
             if (string.IsNullOrEmpty(text)) return text;
@@ -2076,7 +2560,8 @@ namespace RussianLocalization
             {
                 text = ReplaceNestedMarker(text, "agree", payload =>
                 {
-                    string[] parts = payload.Split('|');
+                    string[] parts = SplitMorphArguments(payload);
+                    if (parts == null) return "{{agree:" + payload + "}}";
                     if (parts.Length < 4) return payload;
                     string number = parts[parts.Length - 1].Trim().ToLowerInvariant();
                     string caseStr = parts[parts.Length - 2].Trim().ToLowerInvariant();
@@ -2111,16 +2596,21 @@ namespace RussianLocalization
             {
                 text = ReplaceNestedMarker(text, "case", payload =>
                 {
-                    string[] parts = payload.Split('|');
-                    if (parts.Length < 4)
+                    string[] parts = SplitMorphArguments(payload);
+                    if (parts == null) return "{{case:" + payload + "}}";
+                    // Older stock rules omit the explicit number (singular). Do not
+                    // mistake pipes in colored content for the optional number/gender.
+                    bool compact = parts.Length == 3 && IsCompactCaseArgument(parts[1].Trim().ToLowerInvariant());
+                    if (parts.Length < 4 && !compact)
                     {
                         return parts.Length > 0 ? parts[0].Trim() : payload;
                     }
 
-                    string numberStr = parts[parts.Length - 1].Trim().ToLowerInvariant();
-                    string genderStr = parts[parts.Length - 2].Trim().ToLowerInvariant();
-                    string caseStr = parts[parts.Length - 3].Trim().ToLowerInvariant();
-                    string word = string.Join("|", parts, 0, parts.Length - 3).Trim();
+                    int specs = compact ? 2 : 3;
+                    string numberStr = compact ? "sg" : parts[parts.Length - 1].Trim().ToLowerInvariant();
+                    string genderStr = parts[parts.Length - (compact ? 1 : 2)].Trim().ToLowerInvariant();
+                    string caseStr = parts[parts.Length - specs].Trim().ToLowerInvariant();
+                    string word = string.Join("|", parts, 0, parts.Length - specs).Trim();
 
                     try
                     {
@@ -2136,24 +2626,19 @@ namespace RussianLocalization
                 });
             }
 
-            // Страховка: маркер не должен доживать до экрана ни при каких обстоятельствах.
+            // A balanced marker left by a nested transformation can expose its
+            // lexical payload. Never let a recovery regex consume an inner
+            // color's close braces as the missing end of an unterminated marker.
             if (text.Contains("{{case:"))
-            {
-                try
-                {
-                    text = Regex.Replace(text, @"\{\{case:([^|}]+)(?:\|[^|}]*){0,3}\}\}", m => m.Groups[1].Value.Trim());
-                }
-                catch { }
-            }
-
+                text = ReplaceNestedMarker(text, "case", payload => {
+                    var args = SplitMorphArguments(payload);
+                    return args == null ? "{{case:" + payload + "}}" : args[0].Trim();
+                });
             if (text.Contains("{{agree:"))
-            {
-                try
-                {
-                    text = Regex.Replace(text, @"\{\{agree:([^|}]+)(?:\|[^|}]*){0,3}\}\}", m => m.Groups[1].Value.Trim());
-                }
-                catch { }
-            }
+                text = ReplaceNestedMarker(text, "agree", payload => {
+                    var args = SplitMorphArguments(payload);
+                    return args == null ? "{{agree:" + payload + "}}" : args[0].Trim();
+                });
 
             return text;
         }

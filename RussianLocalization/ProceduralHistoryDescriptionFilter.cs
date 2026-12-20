@@ -1,21 +1,19 @@
 using System;
-using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using HarmonyLib;
 
 namespace RussianLocalization
 {
-    // Procedural histories are generated in English by HistoryKit. The look
-    // window builds the description through GetLongDescription(TextBuilder).
-    // Drop the English history and replace it with a stable Russian paragraph
-    // generated from the mod's Russian Markov corpus.
+    // Display-only; never substitute invented lore for an untranslated description.
     [HarmonyPatch]
     public static class ProceduralHistoryDescriptionFilter
     {
-        private const string Fallback = "История этого существа не сохранилась.";
-        private static readonly ConcurrentDictionary<string, string> HistoryCache =
-            new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        private const int MinEnglishPrefix = 120;
+        private const int MaxDescriptionLength = 16384;
+        private static readonly Regex LatinWord = new Regex("[A-Za-z]{2,}", RegexOptions.Compiled);
+        private static readonly Regex CyrillicWord = new Regex("[А-Яа-яЁё]{2,}", RegexOptions.Compiled);
+        private static readonly char[] LineBreak = { '\r', '\n' };
 
         static MethodBase TargetMethod()
         {
@@ -29,7 +27,8 @@ namespace RussianLocalization
 
         static void Postfix(object __0)
         {
-            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled || __0 == null) return;
+            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled ||
+                ProceduralHistoryScope.Active || __0 == null) return;
             try
             {
                 string original = __0.ToString();
@@ -47,49 +46,45 @@ namespace RussianLocalization
 
         static string Filter(string text)
         {
-            if (string.IsNullOrEmpty(text)) return text;
-            string normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
-            string[] lines = normalized.Split('\n');
+            if (string.IsNullOrEmpty(text) || text.Length < MinEnglishPrefix ||
+                text.Length > MaxDescriptionLength) return text;
             int firstRussian = -1;
-            for (int i = 0; i < lines.Length; i++)
+            for (int lineStart = 0; lineStart < text.Length;)
             {
-                if (Regex.IsMatch(lines[i], "[А-Яа-яЁё]"))
+                int lineEnd = text.IndexOfAny(LineBreak, lineStart);
+                if (lineEnd < 0) lineEnd = text.Length;
+                // Inspect original offsets. Do not normalize formatting in the untouched tail.
+                if (CyrillicWord.IsMatch(text.Substring(lineStart, lineEnd - lineStart)))
                 {
-                    firstRussian = i;
+                    firstRussian = lineStart;
                     break;
                 }
+                lineStart = lineEnd + 1;
+                if (lineEnd < text.Length && text[lineEnd] == '\r' && lineStart < text.Length &&
+                    text[lineStart] == '\n') ++lineStart;
             }
-            if (firstRussian <= 0) return text;
 
-            int prefixLength = 0;
-            bool prefixHasLatin = false;
-            for (int i = 0; i < firstRussian; i++)
-            {
-                prefixLength += lines[i].Length;
-                if (Regex.IsMatch(lines[i], "[A-Za-z]")) prefixHasLatin = true;
-            }
-            if (!prefixHasLatin || prefixLength < 120) return text;
+            if (firstRussian < MinEnglishPrefix) return text;
+            int firstVisible = 0, prefixEnd = firstRussian;
+            while (firstVisible < prefixEnd && char.IsWhiteSpace(text[firstVisible])) ++firstVisible;
+            while (prefixEnd > firstVisible && char.IsWhiteSpace(text[prefixEnd - 1])) --prefixEnd;
+            if (prefixEnd - firstVisible < MinEnglishPrefix) return text;
+            string source = text.Substring(firstVisible, prefixEnd - firstVisible);
+            if (!LatinWord.IsMatch(source)) return text;
 
-            string history = lines.Length > 0 ? string.Join("\n", lines, 0, firstRussian).Trim() : "";
-            string rest = string.Join("\n", lines, firstRussian, lines.Length - firstRussian).Trim();
-            string russian = HistoryCache.GetOrAdd(history, GenerateRussianHistory);
-            if (string.IsNullOrEmpty(russian)) russian = Fallback;
-            return string.IsNullOrEmpty(rest) ? russian : (russian + "\n\n" + rest);
-        }
-
-        static string GenerateRussianHistory(string english)
-        {
             try
             {
-                if (RussianMarkov.IsReady)
-                {
-                    string generated = RussianMarkov.GenerateParagraph();
-                    if (!string.IsNullOrEmpty(generated) && Regex.IsMatch(generated, "[А-Яа-яЁё]"))
-                        return generated.Trim();
-                }
+                // Use the ordinary bounded engine cache. An untranslated/partial result is
+                // not grounds to hide the original or generate a new history for the object.
+                string translated = TranslationEngine.Translate(source);
+                if (string.IsNullOrWhiteSpace(translated) || string.Equals(translated, source, StringComparison.Ordinal))
+                    return text;
+                int cyr = CyrillicWord.Matches(translated).Count;
+                int lat = LatinWord.Matches(translated).Count;
+                if (cyr < 3 || cyr < lat * 2) return text;
+                return text.Substring(0, firstVisible) + translated.Trim() + text.Substring(prefixEnd);
             }
-            catch { }
-            return Fallback;
+            catch { return text; }
         }
     }
 }
