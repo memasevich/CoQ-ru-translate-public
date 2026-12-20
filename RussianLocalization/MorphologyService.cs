@@ -143,6 +143,19 @@ namespace RussianLocalization
                     try
                     {
                         string json = File.ReadAllText(formsPath, Encoding.UTF8);
+                        string formsPartsDir = Path.Combine(modPath, "forms_dictionary_parts");
+                        if (Directory.Exists(formsPartsDir))
+                        {
+                            string[] formsParts = Directory.GetFiles(formsPartsDir, "forms_dictionary.part*");
+                            if (formsParts.Length > 0)
+                            {
+                                Array.Sort(formsParts, StringComparer.Ordinal);
+                                var formsJsonBuilder = new System.Text.StringBuilder();
+                                foreach (string formsPartPath in formsParts)
+                                    formsJsonBuilder.Append(File.ReadAllText(formsPartPath, Encoding.UTF8));
+                                json = formsJsonBuilder.ToString();
+                            }
+                        }
                         formsDictionary = new Dictionary<string, FormsEntry>(StringComparer.OrdinalIgnoreCase);
                         var root = Newtonsoft.Json.Linq.JObject.Parse(json);
                         foreach (var prop in root.Properties())

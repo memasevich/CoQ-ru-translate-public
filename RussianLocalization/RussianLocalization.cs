@@ -1922,6 +1922,19 @@ namespace RussianLocalization
 
 
                         string jsonText = File.ReadAllText(dictPath, Encoding.UTF8);
+                        string dictPartsDir = Path.Combine(modPath, "dictionary_parts");
+                        if (Directory.Exists(dictPartsDir))
+                        {
+                            string[] dictParts = Directory.GetFiles(dictPartsDir, "dictionary.part*");
+                            if (dictParts.Length > 0)
+                            {
+                                Array.Sort(dictParts, StringComparer.Ordinal);
+                                var dictJsonBuilder = new StringBuilder();
+                                foreach (string dictPartPath in dictParts)
+                                    dictJsonBuilder.Append(File.ReadAllText(dictPartPath, Encoding.UTF8));
+                                jsonText = dictJsonBuilder.ToString();
+                            }
+                        }
 
 
 
