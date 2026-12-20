@@ -404,6 +404,23 @@ namespace RussianLocalization
             catch { return true; }
         }
 
+        public static string GenerateTitleFromSeed(string source)
+        {
+            if (!IsReady || string.IsNullOrEmpty(source)) return null;
+            try
+            {
+                int h = 17;
+                unchecked
+                {
+                    for (int i = 0; i < source.Length; i++) h = h * 31 + source[i];
+                }
+                string text = GenerateSentenceCore(new System.Random(h));
+                if (string.IsNullOrEmpty(text)) return null;
+                return ShortenTitle(text);
+            }
+            catch { return null; }
+        }
+
         public static string GenerateTitleText()
         {
             string text = GenerateSentence();
@@ -659,32 +676,120 @@ namespace RussianLocalization
         /// на полках и в контейнерах, не дожидаясь, пока каждую откроют.
         /// Не чаще одного раза в 10 секунд.
         /// </summary>
-        public static void ZoneActivatedPostfix()
+        private static readonly Queue<XRL.World.GameObject> _zoneSweepQueue = new Queue<XRL.World.GameObject>();
+        private static readonly HashSet<string> _sweptZoneIds = new HashSet<string>(StringComparer.Ordinal);
+        private static string _queuedSweepZoneId;
+        private const int MaxSweptZoneIds = 1000;
+
+        public static int ZoneSweepQueueCount { get { return _zoneSweepQueue.Count; } }
+
+        /// <summary>
+        /// Очередь обхода текущей зоны: имена и описания объектов переводятся и попадают
+        /// в кэш/лог заранее, не дожидаясь, пока игрок наведёт на них курсор.
+        /// Сама обработка идёт порциями в ZoneTextSweepRunner.Update (бюджет на кадр).
+        /// </summary>
+        public static void QueueCurrentZoneSweep()
         {
-            if (!IsReady || !TranslationEngine.IsEnabled) return;
+            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
+            var manager = XRL.World.ZoneManager.instance;
+            if (manager == null) return;
+            var zone = manager.ActiveZone;
+            if (zone == null) return;
+            string zid = null;
+            try { zid = zone.ZoneID; } catch { }
+            if (string.IsNullOrEmpty(zid)) return;
+            if (string.Equals(_queuedSweepZoneId, zid, StringComparison.Ordinal)) return;
+            if (_sweptZoneIds.Contains(zid)) return;
+            List<XRL.World.GameObject> objects = null;
+            try { objects = zone.GetObjects(); } catch { }
+            if (objects == null || objects.Count == 0) return;
 
-            long now = Environment.TickCount;
-            if (unchecked(now - _lastZoneSweepMs) < 10000) return;
-            _lastZoneSweepMs = now;
-
+            _zoneSweepQueue.Clear();
+            for (int i = 0; i < objects.Count; i++)
+            {
+                var o = objects[i];
+                if (o != null) _zoneSweepQueue.Enqueue(o);
+            }
+            _queuedSweepZoneId = zid;
+            if (_sweptZoneIds.Count >= MaxSweptZoneIds) _sweptZoneIds.Clear();
+            _sweptZoneIds.Add(zid);
             try
             {
-                var manager = XRL.World.ZoneManager.instance;
-                if (manager == null) return;
+                TranslationEngine.LogInfo("[RussianLocalization] Zone text sweep queued: " + zid +
+                                          " (" + _zoneSweepQueue.Count + " objects)");
+            }
+            catch { }
+        }
 
-                var books = manager.FindObjects(o => o != null && o.HasPart("MarkovBook"));
-                if (books == null) return;
-
-                for (int i = 0; i < books.Count; i++)
+        private static void SweepZoneObjectText(XRL.World.GameObject obj)
+        {
+            if (obj == null) return;
+            try
+            {
+                string displayName = null;
+                try { displayName = obj.GetDisplayName(); } catch { }
+                if (!string.IsNullOrEmpty(displayName))
                 {
-                    var part = books[i].GetPart<XRL.World.Parts.MarkovBook>();
-                    if (part != null) MigrateBook(part);
+                    try { TranslationEngine.Translate(displayName); } catch { }
+                }
+                XRL.World.Parts.Description desc = null;
+                try { desc = obj.GetPart<XRL.World.Parts.Description>(); } catch { }
+                if (desc != null)
+                {
+                    // Шорт и лонг сами переводятся Harmony-постфиксами Description_Patches.
+                    try { string s = desc.Short; } catch { }
                 }
             }
-            catch (Exception ex)
+            catch { }
+        }
+
+        public static void TickZoneTextSweep(float budgetMs)
+        {
+            if (_zoneSweepQueue.Count == 0) return;
+            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int processed = 0;
+            while (_zoneSweepQueue.Count > 0)
             {
-                TranslationEngine.LogInfo("[RussianLocalization] Book title sweep failed: " + ex.Message);
+                XRL.World.GameObject obj;
+                try { obj = _zoneSweepQueue.Dequeue(); } catch { break; }
+                SweepZoneObjectText(obj);
+                processed++;
+                if ((processed & 7) == 0 && sw.Elapsed.TotalMilliseconds >= budgetMs) break;
+                if (processed >= 64) break;
             }
+        }
+
+        public static void ZoneActivatedPostfix()
+        {
+            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
+
+            long now = Environment.TickCount;
+            if (IsReady && unchecked(now - _lastZoneSweepMs) >= 10000)
+            {
+                _lastZoneSweepMs = now;
+
+                try
+                {
+                    var manager = XRL.World.ZoneManager.instance;
+                    if (manager == null) return;
+
+                    var books = manager.FindObjects(o => o != null && o.HasPart("MarkovBook"));
+                    if (books == null) return;
+
+                    for (int i = 0; i < books.Count; i++)
+                    {
+                        var part = books[i].GetPart<XRL.World.Parts.MarkovBook>();
+                        if (part != null) MigrateBook(part);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    TranslationEngine.LogInfo("[RussianLocalization] Book title sweep failed: " + ex.Message);
+                }
+            }
+
+            try { QueueCurrentZoneSweep(); } catch { }
         }
 
         public static void Patch()
@@ -799,6 +904,32 @@ namespace RussianLocalization
             {
                 TranslationEngine.LogError("[RussianLocalization] Markov generator patch failed: " + ex);
             }
+        }
+    }
+
+    /// <summary>
+    /// Порционный обход текста зоны: не более ~1.5 мс на кадр, чтобы не давать фризов.
+    /// Также раз в секунду проверяет активную зону на случай, если мод инициализировался
+    /// уже после первой загрузки зоны.
+    /// </summary>
+    public class ZoneTextSweepRunner : UnityEngine.MonoBehaviour
+    {
+        private float _nextZoneCheck;
+
+        private void Update()
+        {
+            try
+            {
+                if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
+                if (UnityEngine.Time.unscaledTime >= _nextZoneCheck)
+                {
+                    _nextZoneCheck = UnityEngine.Time.unscaledTime + 1f;
+                    if (RussianMarkov.ZoneSweepQueueCount == 0)
+                        RussianMarkov.QueueCurrentZoneSweep();
+                }
+                RussianMarkov.TickZoneTextSweep(1.5f);
+            }
+            catch { }
         }
     }
 }

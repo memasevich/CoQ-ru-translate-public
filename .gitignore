@@ -28,3 +28,6 @@ obj/
 .vscode/
 *.user
 *.suo
+
+# Local helper scripts (not part of the mod)
+_tools/

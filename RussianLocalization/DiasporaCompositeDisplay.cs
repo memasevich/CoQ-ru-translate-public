@@ -5,6 +5,48 @@ using System.Text.RegularExpressions;
 namespace RussianLocalization {
  // Entry is guarded by DiasporaOptionalText.TryGet, including the history scope.
  internal static class DiasporaCompositeDisplay {
+  // .26 AbilityManagerScreen.HandleHighlightLeft composes the Type row, optional
+  // cooldown row, then the native CommandMutatedBearRoar description.
+  const string BearBody="You attempt to knock adjacent opponents prone with your ferocious roar.";
+  const string BearBodyMixed="Вы пытаетесь knock adjacent opponents prone with your ferocious roar.";
+  const string BearBodyBroken="Вы пытаетесь сбивает соседних противников с ногой своим свирепым рёвомом.";
+  const string BearCardKey="{{y|Type:}} Maneuvers\n\n"+BearBody;
+  const string CooldownKey="{{C|Cooldown Remaining Rounds:}}";
+  static readonly Regex BearCard=new Regex(
+   @"\A\{\{y\|(?:Type:|Тип:)\}\} (?:Maneuvers|Маневры|Манёвры)(?:(?<line>\r?\n)\{\{C\|(?:Cooldown Remaining Rounds:|До перезарядки осталось ходов:|Перезарядка Оставшийся Раундов:)\}\}(?<value> (?:[0-9]{1,9}|\{\{rules\|[0-9]{1,9}\}\})))?(?<gap>\r?\n\r?\n)(?<body>"+
+   Regex.Escape(BearBody)+"|"+Regex.Escape(BearBodyMixed)+"|"+Regex.Escape(BearBodyBroken)+@")(?<end>\r?\n)?\z",
+   RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(20));
+
+  static bool LooksLikeBearCard(string text){
+   return text!=null && text.Length>=BearBody.Length && text.Length<=384 &&
+    (text==BearBody || text==BearBody+"\n" || (text.StartsWith("{{y|",StringComparison.Ordinal) &&
+     (text.IndexOf(BearBody,StringComparison.Ordinal)>=0 || text.IndexOf(BearBodyMixed,StringComparison.Ordinal)>=0 ||
+      text.IndexOf(BearBodyBroken,StringComparison.Ordinal)>=0)));
+  }
+
+  // This call is intentionally before general text caches, only for this known
+  // card. A previously cached English/mixed value cannot hide the active DLC text.
+  // Never save a gated result into general caches, where it could survive DLC off.
+  internal static bool TryGetNativeBear(string text,out string translated){
+   translated=null;
+   return LooksLikeBearCard(text) && DiasporaOptionalText.TryGet(text,out translated);
+  }
+
+  static string ProjectBear(string text,Dictionary<string,string> data){
+   if(!LooksLikeBearCard(text))return text;
+   var m=BearCard.Match(text);
+   if(!m.Success || !data.TryGetValue(BearCardKey,out string card) ||
+      !data.TryGetValue(BearBody,out string body))return text;
+   int split=card.IndexOf("\n\n",StringComparison.Ordinal);
+   if(split<=0 || card.Substring(split+2)!=body)return text;
+   string cooldown="";
+   if(m.Groups["line"].Success){
+    if(!data.TryGetValue(CooldownKey,out string header))return text;
+    cooldown=m.Groups["line"].Value+header+m.Groups["value"].Value;
+   }
+   return card.Substring(0,split)+cooldown+m.Groups["gap"].Value+body+m.Groups["end"].Value;
+  }
+
   static readonly Regex Opening=new Regex(@"\AOn the (?<day>[0-9]{1,3})(?:st|nd|rd|th) of (?<month>[\p{L} '\-’]{1,64}), (?<place>you [^\r\n]{1,240})\z",RegexOptions.CultureInvariant);
   static readonly Regex Tendril=new Regex(@"\AA new tendril sprouts from your (?<open>\{\{[a-zA-Z]\|)?(?<order>first |second |third |fourth |[1-9][0-9]?(?:st|nd|rd|th) )?(?<side>left |right )?bine(?(open)\}\})(?<stop>\.?)\z",RegexOptions.CultureInvariant);
   static readonly Regex DamagedOpening=new Regex(
@@ -13,6 +55,7 @@ namespace RussianLocalization {
    @"\AYou (?:gain|lose|can now subdue up to) (?<value>\{\{rules\|[0-9]{1,9}\}\}) (?:Pounce Range|jump distance|creatures by growling)\z",RegexOptions.CultureInvariant);
   internal static string Project(string text,Dictionary<string,string> data) {
    if(data==null || String.IsNullOrEmpty(text) || text.Length>8192)return text;
+   string bear=ProjectBear(text,data);if(!String.Equals(bear,text,StringComparison.Ordinal))return bear;
    if(text.StartsWith("&yOn the ",StringComparison.Ordinal)){
     var m=DamagedOpening.Match(text);
     if(!m.Success)return text;
