@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Text;
 using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
@@ -580,26 +581,9 @@ namespace RussianLocalization
 
                 TranslationEngine.LogInfo("[UpdateService] Архив скачан успешно. Размер: " + new FileInfo(zipPath).Length + " байт.");
 
-                // Распаковываем архив средствами .NET, без внешних скриптов и PowerShell.
-                string extractRoot = Path.GetFullPath(extractDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                using (ZipArchive archive = ZipFile.OpenRead(zipPath))
-                {
-                    foreach (ZipArchiveEntry entry in archive.Entries)
-                    {
-                        string entryName = entry.FullName;
-                        if (string.IsNullOrEmpty(entryName)) continue;
-                        string target = Path.GetFullPath(Path.Combine(extractDir, entryName));
-                        if (!target.StartsWith(extractRoot, StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidDataException("Недопустимый путь в архиве обновления: " + entryName);
-                        if (string.IsNullOrEmpty(entry.Name) || entryName.EndsWith("/", StringComparison.Ordinal) || entryName.EndsWith("\\", StringComparison.Ordinal))
-                        {
-                            Directory.CreateDirectory(target);
-                            continue;
-                        }
-                        Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        entry.ExtractToFile(target, true);
-                    }
-                }
+                // Распаковываем ZIP штатными DeflateStream/System.dll: типов ZipArchive/ZipFile
+                // нет в наборе сборок, которые компилятор модов Qud передаёт Roslyn.
+                ExtractZipArchive(zipPath, extractDir);
 
                 // Ищем папку мода по manifest.json ожидаемой версии.
                 string sourceDir = null;
@@ -688,6 +672,140 @@ namespace RussianLocalization
             finally
             {
                 IsDownloading = false;
+            }
+        }
+
+        private static readonly uint[] Crc32Table = BuildCrc32Table();
+
+        private static uint[] BuildCrc32Table()
+        {
+            var table = new uint[256];
+            for (uint i = 0; i < 256; i++)
+            {
+                uint c = i;
+                for (int k = 0; k < 8; k++)
+                    c = (c & 1) != 0 ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+                table[i] = c;
+            }
+            return table;
+        }
+
+        private static uint UpdateCrc32(uint crc, byte[] data, int offset, int count)
+        {
+            uint[] table = Crc32Table;
+            int end = offset + count;
+            for (int i = offset; i < end; i++)
+                crc = table[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+            return crc;
+        }
+
+        private static int ReadZipUInt16(byte[] data, int offset)
+        {
+            if (offset < 0 || offset + 2 > data.Length) throw new InvalidDataException("Архив обновления повреждён");
+            return data[offset] | (data[offset + 1] << 8);
+        }
+
+        private static long ReadZipUInt32(byte[] data, int offset)
+        {
+            if (offset < 0 || offset + 4 > data.Length) throw new InvalidDataException("Архив обновления повреждён");
+            return (uint)(data[offset] | (data[offset + 1] << 8) | (data[offset + 2] << 16) | (data[offset + 3] << 24));
+        }
+
+        // Минимальный ZIP-экстрактор (stored/deflate) без System.IO.Compression.ZipArchive:
+        // в рантайме Qud компилятор модов ссылается не на все сборки из CoQ_Data/Managed.
+        private static void ExtractZipArchive(string zipPath, string extractDir)
+        {
+            byte[] data = File.ReadAllBytes(zipPath);
+            if (data.Length < 22) throw new InvalidDataException("Архив обновления пуст или повреждён");
+            int eocd = -1;
+            int minPos = Math.Max(0, data.Length - 22 - 65535);
+            for (int i = data.Length - 22; i >= minPos; i--)
+            {
+                if (data[i] == 0x50 && data[i + 1] == 0x4B && data[i + 2] == 0x05 && data[i + 3] == 0x06)
+                {
+                    eocd = i;
+                    break;
+                }
+            }
+            if (eocd < 0) throw new InvalidDataException("В архиве обновления не найден конец ZIP-каталога");
+            int entryCount = ReadZipUInt16(data, eocd + 10);
+            long centralSize = ReadZipUInt32(data, eocd + 12);
+            long centralOffset = ReadZipUInt32(data, eocd + 16);
+            if (entryCount == 0xFFFF || centralOffset == 0xFFFFFFFFL || centralSize == 0xFFFFFFFFL)
+                throw new InvalidDataException("ZIP64 не поддерживается");
+            if (entryCount <= 0 || entryCount > 4096 || centralOffset < 0 || centralSize < 0
+                || centralOffset + centralSize > data.Length)
+                throw new InvalidDataException("Некорректный ZIP-каталог обновления");
+
+            string root = Path.GetFullPath(extractDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            int pos = (int)centralOffset;
+            byte[] buffer = new byte[81920];
+            for (int index = 0; index < entryCount; index++)
+            {
+                if (pos + 46 > data.Length || ReadZipUInt32(data, pos) != 0x02014B50L)
+                    throw new InvalidDataException("Повреждён центральный каталог ZIP");
+                int flags = ReadZipUInt16(data, pos + 8);
+                int method = ReadZipUInt16(data, pos + 10);
+                uint expectedCrc = (uint)ReadZipUInt32(data, pos + 16);
+                long compressedSize = ReadZipUInt32(data, pos + 20);
+                long uncompressedSize = ReadZipUInt32(data, pos + 24);
+                int nameLen = ReadZipUInt16(data, pos + 28);
+                int extraLen = ReadZipUInt16(data, pos + 30);
+                int commentLen = ReadZipUInt16(data, pos + 32);
+                long localOffset = ReadZipUInt32(data, pos + 42);
+                if ((flags & 1) != 0) throw new InvalidDataException("Зашифрованные файлы в архиве не поддерживаются");
+                if (nameLen <= 0 || pos + 46 + nameLen + extraLen + commentLen > data.Length)
+                    throw new InvalidDataException("Повреждена запись ZIP-каталога");
+                if (compressedSize == 0xFFFFFFFFL || uncompressedSize == 0xFFFFFFFFL || localOffset == 0xFFFFFFFFL)
+                    throw new InvalidDataException("ZIP64 не поддерживается");
+                string name = Encoding.UTF8.GetString(data, pos + 46, nameLen);
+                pos += 46 + nameLen + extraLen + commentLen;
+
+                string normalized = name.Replace('\\', '/');
+                if (normalized.StartsWith("/", StringComparison.Ordinal) || normalized.IndexOf(':') >= 0)
+                    throw new InvalidDataException("Недопустимый путь в архиве обновления: " + name);
+                string[] segments = normalized.Split('/');
+                for (int s = 0; s < segments.Length; s++)
+                    if (segments[s] == "..") throw new InvalidDataException("Недопустимый путь в архиве обновления: " + name);
+                string target = Path.GetFullPath(Path.Combine(extractDir, normalized.Replace('/', Path.DirectorySeparatorChar)));
+                if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Недопустимый путь в архиве обновления: " + name);
+                if (normalized.EndsWith("/", StringComparison.Ordinal))
+                {
+                    Directory.CreateDirectory(target);
+                    continue;
+                }
+                if (method != 0 && method != 8) throw new InvalidDataException("Неподдерживаемый метод сжатия в архиве: " + method);
+                if (compressedSize < 0 || compressedSize > int.MaxValue || uncompressedSize < 0 || uncompressedSize > 512L * 1024 * 1024)
+                    throw new InvalidDataException("Некорректный размер файла в архиве: " + name);
+                if (localOffset < 0 || localOffset + 30 > data.Length || ReadZipUInt32(data, (int)localOffset) != 0x04034B50L)
+                    throw new InvalidDataException("Повреждён локальный заголовок ZIP: " + name);
+                int localNameLen = ReadZipUInt16(data, (int)localOffset + 26);
+                int localExtraLen = ReadZipUInt16(data, (int)localOffset + 28);
+                long dataStart = localOffset + 30 + localNameLen + localExtraLen;
+                if (dataStart < 0 || dataStart + compressedSize > data.Length)
+                    throw new InvalidDataException("Выход за границы архива: " + name);
+                string targetDir = Path.GetDirectoryName(target);
+                if (!string.IsNullOrEmpty(targetDir)) Directory.CreateDirectory(targetDir);
+                uint crc = 0xFFFFFFFFu;
+                long written = 0;
+                using (var input = new MemoryStream(data, (int)dataStart, (int)compressedSize, false))
+                using (Stream source = method == 8 ? (Stream)new DeflateStream(input, CompressionMode.Decompress) : input)
+                using (var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    int read;
+                    while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        written += read;
+                        if (written > 512L * 1024 * 1024) throw new InvalidDataException("Слишком большой файл в архиве: " + name);
+                        crc = UpdateCrc32(crc, buffer, 0, read);
+                        output.Write(buffer, 0, read);
+                    }
+                }
+                if (written != uncompressedSize)
+                    throw new InvalidDataException("Размер распакованного файла не совпадает: " + name);
+                if ((crc ^ 0xFFFFFFFFu) != expectedCrc)
+                    throw new InvalidDataException("Не совпала контрольная сумма файла: " + name);
             }
         }
 
