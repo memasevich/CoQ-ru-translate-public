@@ -11832,7 +11832,7 @@ namespace RussianLocalization
                     if (v != null) return "Перевод: memasevich · версия " + v.Major + "." + v.Minor + "." + v.Build;
                 }
                 catch { }
-                return "Перевод: memasevich · версия 1.0.26";
+                return "Перевод: memasevich · версия 1.0.27";
             }
         }
 
@@ -29532,143 +29532,119 @@ namespace RussianLocalization
 
 
 
-    [HarmonyPatch(typeof(XRL.World.Conversations.ConversationLoader))]
+    // Перевод диалогов выполняется в Prepare(), а не при загрузке ConversationXMLBlueprint:
+    // Choice.Hash включает текст варианта ответа, поэтому подмена текста в чертежах
+    // сбрасывала историю уже посещённых реплик в сохранении. Фиксируем исходный хеш
+    // варианта до перевода, а затем переводим шаблон до подстановки переменных.
 
-    public static class ConversationLoader_Patch
-
+    [HarmonyPatch(typeof(XRL.World.Conversations.IConversationElement), "Prepare")]
+    public static class ConversationPrepare_Patch
     {
-
-        [HarmonyPostfix]
-
-        [HarmonyPatch("LoadConversations")]
-
-        public static void LoadConversations_Postfix()
-
+        [HarmonyPrefix]
+        public static void Prefix(XRL.World.Conversations.IConversationElement __instance)
         {
-
-            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
-
+            if (__instance == null || !TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
             try
-
             {
-
-                var blueprints = XRL.World.Conversations.Conversation.Blueprints;
-
-                if (blueprints != null)
-
+                if (__instance is XRL.World.Conversations.Choice choice)
                 {
-
-                    foreach (var kvp in blueprints)
-
-                    {
-
-                        TranslateBlueprint(kvp.Value);
-
-                    }
-
-                    UnityEngine.Debug.Log("[RussianLocalization] Translated loaded Conversations in memory.");
-
+                    // Фиксируем _Hash по английскому тексту до его замены на русский.
+                    ulong vanillaHash = choice.Hash;
+                    if (vanillaHash == 0) { }
                 }
-
+                ConversationTranslation.TranslateElement(__instance);
             }
-
-            catch (Exception ex)
-
-            {
-
-                UnityEngine.Debug.LogError("[RussianLocalization] Conversation translation error: " + ex.ToString());
-
-            }
-
+            catch { }
         }
-
-
-
-        private static void TranslateBlueprint(XRL.World.Conversations.ConversationXMLBlueprint blueprint)
-
-        {
-
-            if (blueprint == null) return;
-
-            try
-
-            {
-
-                if (blueprint.Attributes != null && blueprint.Attributes.TryGetValue("Target", out string targetVal) && targetVal == "AboutTheDromad2")
-
-                {
-
-                    if (blueprint.Text == "I do." || blueprint.Text == "I do")
-
-                    {
-
-                        blueprint.Text = "Да, знаю.";
-
-                    }
-
-                    else if (blueprint.Text == "I do not." || blueprint.Text == "I do not")
-
-                    {
-
-                        blueprint.Text = "Нет, не знаю.";
-
-                    }
-
-                    else if (!string.IsNullOrEmpty(blueprint.Text))
-
-                    {
-
-                        blueprint.Text = TranslationEngine.TranslateTextStrict(blueprint.Text);
-
-                    }
-
-                }
-
-                else if (!string.IsNullOrEmpty(blueprint.Text))
-
-                {
-
-                    blueprint.Text = TranslationEngine.TranslateTextStrict(blueprint.Text);
-
-                }
-
-                if (blueprint.Attributes != null && blueprint.Attributes.TryGetValue("text", out string attrText))
-
-                {
-
-                    if (!string.IsNullOrEmpty(attrText))
-
-                    {
-
-                        blueprint.Attributes["text"] = TranslationEngine.TranslateTextStrict(attrText);
-
-                    }
-
-                }
-
-                if (blueprint.Children != null)
-
-                {
-
-                    foreach (var child in blueprint.Children)
-
-                    {
-
-                        TranslateBlueprint(child);
-
-                    }
-
-                }
-
-            }
-
-            catch {}
-
-        }
-
     }
 
+    // Совместимость со старыми сохранениями, где Choice.Hash был посчитан по
+    // уже переведённому русскому тексту (версии мода до 1.0.27).
+    [HarmonyPatch(typeof(XRL.World.Conversations.Choice), "get_Visited")]
+    public static class ChoiceVisited_Patch
+    {
+        [HarmonyPostfix]
+        public static void Postfix(XRL.World.Conversations.Choice __instance, ref bool __result)
+        {
+            if (__result || __instance == null || !TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
+            try { __result = ConversationTranslation.IsLegacyVisited(__instance); }
+            catch { }
+        }
+    }
 
+    internal static class ConversationTranslation
+    {
+        internal static bool IsLegacyVisited(XRL.World.Conversations.Choice choice)
+        {
+            if (choice == null) return false;
+            string text = null;
+            var texts = choice.Texts;
+            if (texts != null && texts.Count > 0 && texts[0] != null) text = texts[0].Text;
+            if (text == null) text = choice.Text;
+            if (string.IsNullOrEmpty(text)) text = "[Empty]";
+            ulong legacy = ComputeChoiceHash(choice, text);
+            return legacy != 0 && XRL.World.Conversations.Choice.Hashes.Contains(legacy);
+        }
+
+        private static ulong ComputeChoiceHash(XRL.World.Conversations.Choice choice, string text)
+        {
+            XRL.World.Conversations.IConversationElement parent = choice.Parent;
+            while (parent != null && parent.Parent != null) parent = parent.Parent;
+            string rootId = parent != null && parent.ID != null ? parent.ID : "[Unknown]";
+            ulong hash = Genkit.Hash.FNV1A64(rootId);
+            hash = Genkit.Hash.FNV1A64(choice.ID ?? string.Empty, hash);
+            hash = Genkit.Hash.FNV1A64(text, hash);
+            return hash;
+        }
+
+        internal static void TranslateElement(XRL.World.Conversations.IConversationElement element)
+        {
+            if (element == null) return;
+            bool aboutDromad2 = IsAboutDromad2(element);
+            string text = element.Text;
+            if (!string.IsNullOrEmpty(text))
+                element.Text = TranslateText(text, aboutDromad2);
+            if (element.Attributes != null && element.Attributes.TryGetValue("text", out string attrText) && !string.IsNullOrEmpty(attrText))
+                element.Attributes["text"] = TranslateText(attrText, aboutDromad2);
+            var texts = element.Texts;
+            if (texts != null)
+            {
+                for (int i = 0; i < texts.Count; i++)
+                {
+                    var item = texts[i];
+                    if (item != null && !string.IsNullOrEmpty(item.Text))
+                        item.Text = TranslateText(item.Text, aboutDromad2);
+                }
+            }
+        }
+
+        private static bool IsAboutDromad2(XRL.World.Conversations.IConversationElement element)
+        {
+            try
+            {
+                XRL.World.Conversations.IConversationElement current = element;
+                for (int depth = 0; depth < 4 && current != null; depth++, current = current.Parent)
+                {
+                    var attrs = current.Attributes;
+                    if (attrs != null && attrs.TryGetValue("Target", out string target) && target == "AboutTheDromad2") return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static string TranslateText(string text, bool aboutDromad2)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            if (aboutDromad2)
+            {
+                if (text == "I do." || text == "I do") return "Да, знаю.";
+                if (text == "I do not." || text == "I do not") return "Нет, не знаю.";
+            }
+            string translated = TranslationEngine.TranslateTextStrict(text);
+            return string.IsNullOrEmpty(translated) ? text : translated;
+        }
+    }
 
     [HarmonyPatch(typeof(XRL.World.Skills.SkillFactory))]
 

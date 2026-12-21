@@ -1,8 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Threading.Tasks;
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -70,6 +71,7 @@ namespace RussianLocalization
         public static bool PromptShownThisSession { get; set; } = false;
         public static bool IsDownloading { get; private set; } = false;
         public static string LastStatusMessage { get; private set; } = string.Empty;
+        private static volatile string _pendingNotification = null;
 
         // F11 ручной триггер
         private const int VK_F11 = 0x7A;
@@ -183,6 +185,8 @@ namespace RussianLocalization
                     }
                 }
                 _f11WasPressed = f11Down;
+
+                TryShowPendingNotification();
 
                 if (isWorkshop) return;
 
@@ -455,7 +459,7 @@ namespace RussianLocalization
                 UnityEngine.Debug.LogWarning("[UpdateService] Не удалось прочитать версию из manifest.json: " + ex.Message);
             }
 
-            return new Version(1, 0, 26, 0);
+            return new Version(1, 0, 27, 0);
         }
 
         private static string CleanMarkdownChangelog(string raw)
@@ -502,11 +506,11 @@ namespace RussianLocalization
                 "{{C|Что нового:}}\n" +
                 AvailableRelease.Changelog + "\n\n" +
                 "{{W|Скачать и установить обновление прямо сейчас?}}\n" +
-                "{{K|(Игра перезапустится автоматически для применения изменений)}}";
+                "{{K|(После установки перезапустите игру вручную, чтобы применить изменения)}}";
 
             try
             {
-                DialogResult result = Popup.ShowYesNo(dialogText, defaultResult: DialogResult.Yes);
+                DialogResult result = Popup.ShowYesNo(dialogText, defaultResult: DialogResult.No);
                 if (result == DialogResult.Yes)
                 {
                     StartDownloadAndInstall(AvailableRelease);
@@ -550,8 +554,6 @@ namespace RussianLocalization
             string tempDir = Path.Combine(Path.GetTempPath(), "CoQ_RussianLocalization_Update");
             string zipPath = Path.Combine(tempDir, "update.zip");
             string extractDir = Path.Combine(tempDir, "extracted");
-            string batchPath = Path.Combine(tempDir, "apply_update.cmd");
-            string ps1Path = Path.Combine(tempDir, "apply_update.ps1");
 
             try
             {
@@ -578,7 +580,49 @@ namespace RussianLocalization
 
                 TranslationEngine.LogInfo("[UpdateService] Архив скачан успешно. Размер: " + new FileInfo(zipPath).Length + " байт.");
 
-                // Получаем пути
+                // Распаковываем архив средствами .NET, без внешних скриптов и PowerShell.
+                string extractRoot = Path.GetFullPath(extractDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+                {
+                    foreach (ZipArchiveEntry entry in archive.Entries)
+                    {
+                        string entryName = entry.FullName;
+                        if (string.IsNullOrEmpty(entryName)) continue;
+                        string target = Path.GetFullPath(Path.Combine(extractDir, entryName));
+                        if (!target.StartsWith(extractRoot, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("Недопустимый путь в архиве обновления: " + entryName);
+                        if (string.IsNullOrEmpty(entry.Name) || entryName.EndsWith("/", StringComparison.Ordinal) || entryName.EndsWith("\\", StringComparison.Ordinal))
+                        {
+                            Directory.CreateDirectory(target);
+                            continue;
+                        }
+                        Directory.CreateDirectory(Path.GetDirectoryName(target));
+                        entry.ExtractToFile(target, true);
+                    }
+                }
+
+                // Ищем папку мода по manifest.json ожидаемой версии.
+                string sourceDir = null;
+                foreach (string manifestFile in Directory.GetFiles(extractDir, "manifest.json", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        JObject manifest = JObject.Parse(File.ReadAllText(manifestFile));
+                        string versionText = manifest["Version"] != null ? manifest["Version"].ToString() : null;
+                        Version archiveVersion = NormalizeAndParseVersion(versionText);
+                        if (archiveVersion == null || release.Version == null || archiveVersion != release.Version) continue;
+                        string candidateDir = Path.GetDirectoryName(manifestFile);
+                        if (candidateDir != null && File.Exists(Path.Combine(candidateDir, "RussianLocalization.cs")))
+                        {
+                            sourceDir = candidateDir;
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+                if (string.IsNullOrEmpty(sourceDir))
+                    throw new InvalidDataException("В архиве обновления не найден корректный manifest.json версии " + release.Version);
+
                 string modPath = TranslationEngine.CachedModPath;
                 if (string.IsNullOrEmpty(modPath) || !Directory.Exists(modPath))
                 {
@@ -586,80 +630,109 @@ namespace RussianLocalization
                     string localLow = Path.Combine(Path.GetDirectoryName(appData), "LocalLow");
                     modPath = Path.Combine(localLow, "Freehold Games", "CavesOfQud", "Mods", "RussianLocalization");
                 }
+                if (string.IsNullOrEmpty(modPath) || !Directory.Exists(modPath))
+                    throw new DirectoryNotFoundException("Не найдена папка установленного мода: " + modPath);
 
-                string exePath = Process.GetCurrentProcess().MainModule.FileName;
-                string exeDir = Path.GetDirectoryName(exePath);
+                // Резервная копия перед заменой файлов.
+                string backupDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "CavesOfQud_Mod_Backups");
+                Directory.CreateDirectory(backupDir);
+                string backupPath = Path.Combine(backupDir, "RussianLocalization.backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                CopyDirectory(modPath, backupPath);
 
-                // Создаем скрипт обновления на PowerShell
-                string ps1Content =
-                    "$ErrorActionPreference = 'Stop'\n" +
-                    "Start-Sleep -Seconds 2\n" +
-                    "Write-Host 'Ожидание завершения Caves of Qud...'\n" +
-                    "while (Get-Process -Name 'CoQ' -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }\n" +
-                    "Write-Host 'Распаковка файлов обновления...'\n" +
-                    "Expand-Archive -LiteralPath '" + zipPath.Replace("'", "''") + "' -DestinationPath '" + extractDir.Replace("'", "''") + "' -Force\n" +
-                    "$manifest = Get-ChildItem -Path '" + extractDir.Replace("'", "''") + "' -Filter 'manifest.json' -Recurse | Select-Object -First 1\n" +
-                    "if ($manifest) { $source = $manifest.DirectoryName } else { $source = '" + extractDir.Replace("'", "''") + "' }\n" +
-                    "$backupDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'CavesOfQud_Mod_Backups'\n" +
-                    "if (-not (Test-Path $backupDir)) { New-Item -ItemType Directory -Force -Path $backupDir | Out-Null }\n" +
-                    "$timestamp = (Get-Date -Format 'yyyyMMdd-HHmmss')\n" +
-                    "$backup = Join-Path $backupDir ('RussianLocalization.backup-' + $timestamp)\n" +
-                    "if (Test-Path -LiteralPath '" + modPath.Replace("'", "''") + "') {\n" +
-                    "    Copy-Item -Path '" + modPath.Replace("'", "''") + "' -Destination $backup -Recurse -Force\n" +
-                    "}\n" +
-                    "Get-ChildItem -Path $source | ForEach-Object {\n" +
-                    "    Copy-Item -Path $_.FullName -Destination '" + modPath.Replace("'", "''") + "' -Recurse -Force\n" +
-                    "}\n" +
-                    "Write-Host 'Обновление завершено. Перезапуск Caves of Qud...'\n" +
-                    "Start-Process -FilePath '" + exePath.Replace("'", "''") + "' -WorkingDirectory '" + exeDir.Replace("'", "''") + "'\n" +
-                    "Start-Sleep -Seconds 1\n" +
-                    "Remove-Item -Path '" + tempDir.Replace("'", "''") + "' -Recurse -Force -ErrorAction SilentlyContinue\n";
+                // Состав нового пакета.
+                var newFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+                    newFiles.Add(GetRelativePath(sourceDir, file));
 
-                File.WriteAllText(ps1Path, ps1Content, System.Text.Encoding.UTF8);
-
-                // Создаем CMD-запускатель для тихого старта
-                string cmdContent =
-                    "@echo off\r\n" +
-                    "timeout /t 1 /nobreak >nul\r\n" +
-                    "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + ps1Path + "\"\r\n";
-
-                File.WriteAllText(batchPath, cmdContent, System.Text.Encoding.ASCII);
-
-                TranslationEngine.LogInfo("[UpdateService] Скрипт обновления сгенерирован: " + batchPath);
-
-                // Запускаем процесс обновления
-                var startInfo = new ProcessStartInfo
+                foreach (string file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
                 {
-                    FileName = batchPath,
-                    UseShellExecute = true,
-                    CreateNoWindow = false,
-                    WindowStyle = ProcessWindowStyle.Normal
-                };
+                    string rel = GetRelativePath(sourceDir, file);
+                    string dst = Path.Combine(modPath, rel);
+                    string dstDir = Path.GetDirectoryName(dst);
+                    if (!string.IsNullOrEmpty(dstDir)) Directory.CreateDirectory(dstDir);
+                    File.Copy(file, dst, true);
+                }
 
-                Process.Start(startInfo);
+                // Убираем устаревшие файлы мода, сохраняя пользовательские маркеры,
+                // логи и служебные каталоги вроде .git.
+                string sep = Path.DirectorySeparatorChar.ToString();
+                foreach (string file in Directory.GetFiles(modPath, "*", SearchOption.AllDirectories))
+                {
+                    string rel = GetRelativePath(modPath, file);
+                    if (newFiles.Contains(rel)) continue;
+                    if (rel.StartsWith(".git" + sep, StringComparison.OrdinalIgnoreCase) || rel.Equals(".git", StringComparison.OrdinalIgnoreCase)) continue;
+                    string name = Path.GetFileName(file);
+                    if (name.Equals("enable_text_logging.txt", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("disable_text_logging.txt", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals(".sol-qa-updater-hold.txt", StringComparison.OrdinalIgnoreCase)) continue;
+                    string ext = Path.GetExtension(file);
+                    bool inSplitParts = rel.StartsWith("dictionary_parts" + sep, StringComparison.OrdinalIgnoreCase)
+                        || rel.StartsWith("forms_dictionary_parts" + sep, StringComparison.OrdinalIgnoreCase);
+                    bool modContentExt = ext.Equals(".cs", StringComparison.OrdinalIgnoreCase)
+                        || ext.Equals(".json", StringComparison.OrdinalIgnoreCase)
+                        || ext.Equals(".md", StringComparison.OrdinalIgnoreCase)
+                        || ext.Equals(".png", StringComparison.OrdinalIgnoreCase);
+                    if (!inSplitParts && !modContentExt) continue;
+                    try { File.Delete(file); } catch { }
+                }
 
-                // Закрываем игру
-                TranslationEngine.LogInfo("[UpdateService] Завершение процесса CoQ для применения обновления...");
-                Application.Quit();
+                try { Directory.Delete(tempDir, true); } catch { }
+                TranslationEngine.LogInfo("[UpdateService] Обновление " + release.TagName + " установлено. Требуется перезапуск игры вручную.");
+                ShowInGameNotification("Обновление " + release.TagName + " установлено. Перезапустите игру вручную, чтобы применить изменения.");
             }
             catch (Exception ex)
             {
-                IsDownloading = false;
                 TranslationEngine.LogError("[UpdateService] Сбой при обновлении: " + ex);
                 ShowInGameNotification("Не удалось применить обновление: " + ex.Message);
+            }
+            finally
+            {
+                IsDownloading = false;
+            }
+        }
+
+        private static string GetRelativePath(string root, string path)
+        {
+            string normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string fullPath = Path.GetFullPath(path);
+            return fullPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase)
+                ? fullPath.Substring(normalizedRoot.Length)
+                : Path.GetFileName(fullPath);
+        }
+
+        private static void CopyDirectory(string sourceDir, string targetDir)
+        {
+            Directory.CreateDirectory(targetDir);
+            foreach (string file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                string rel = GetRelativePath(sourceDir, file);
+                string dst = Path.Combine(targetDir, rel);
+                string dstDir = Path.GetDirectoryName(dst);
+                if (!string.IsNullOrEmpty(dstDir)) Directory.CreateDirectory(dstDir);
+                File.Copy(file, dst, true);
+            }
+        }
+
+        private static void TryShowPendingNotification()
+        {
+            string message = _pendingNotification;
+            if (string.IsNullOrEmpty(message)) return;
+            _pendingNotification = null;
+            try
+            {
+                Popup.Show(message);
+            }
+            catch (Exception ex)
+            {
+                try { TranslationEngine.LogInfo("[UpdateService] " + message + " (" + ex.Message + ")"); } catch { }
             }
         }
 
         private static void ShowInGameNotification(string message)
         {
-            try
-            {
-                Popup.Show(message);
-            }
-            catch
-            {
-                TranslationEngine.LogInfo("[UpdateService] " + message);
-            }
+            if (string.IsNullOrEmpty(message)) return;
+            _pendingNotification = message;
+            try { TranslationEngine.LogInfo("[UpdateService] " + message); } catch { }
         }
     }
 }
