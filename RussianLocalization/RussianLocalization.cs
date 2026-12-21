@@ -2693,6 +2693,7 @@ namespace RussianLocalization
                     if (EnableAllGameplayTextLogging)
                     {
                         HydrateGameplayLogCache();
+                        LogGameplaySessionStart(modPath);
                     }
                     if (EnableUntranslatedLogging)
                     {
@@ -6472,6 +6473,9 @@ namespace RussianLocalization
             if (string.IsNullOrWhiteSpace(container)) return container;
             string s = container.Trim().TrimEnd('.', '!', '?');
             s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ");
+            if (string.Equals(s, "camel bladder", StringComparison.OrdinalIgnoreCase)) return "свой верблюжий пузырь";
+            if (string.Equals(s, "waterskin", StringComparison.OrdinalIgnoreCase)) return "свой бурдюк";
+            if (string.Equals(s, "canteen", StringComparison.OrdinalIgnoreCase)) return "свою флягу";
             s = s.Replace("флягаs", "фляги").Replace("бурдюкs", "бурдюки").Replace("флягаS", "фляги").Replace("бурдюкS", "бурдюки");
             s = System.Text.RegularExpressions.Regex.Replace(s, @"\band\b", "и", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             string[] parts = System.Text.RegularExpressions.Regex.Split(s, @"\s+и\s+");
@@ -6507,6 +6511,13 @@ namespace RussianLocalization
 
         private static string TryRepairCollectFromSource(string plainSrc, string originalSrc, string current)
         {
+            if (!string.IsNullOrEmpty(originalSrc))
+            {
+                string exact;
+                if (staticDictionary.TryGetValue(originalSrc, out exact) && !string.IsNullOrEmpty(exact)
+                    && exact != originalSrc && ContainsCyrillic(exact))
+                    return exact;
+            }
             string s = plainSrc.Trim();
             string prefix = "";
             if (s.StartsWith(":: ", StringComparison.Ordinal)) { prefix = ":: "; s = s.Substring(3); }
@@ -6527,13 +6538,23 @@ namespace RussianLocalization
             string liqGen = DeclineRuMarkupAware(liqRu, MorphCase.Gen);
             if (string.IsNullOrEmpty(liqGen)) liqGen = liqRu;
             string srcRaw = m.Groups["src"].Value.Trim();
-            string srcRu = srcRaw;
-            if (!ContainsCyrillic(srcRu)) srcRu = TranslateText(srcRu, true);
-            string srcDecl = (srcRu.StartsWith("с ", StringComparison.Ordinal) || srcRu.StartsWith("со ", StringComparison.Ordinal))
-                ? srcRu : "из " + DeclineRuPhraseWithTail(srcRu, MorphCase.Gen);
+            string srcLower = srcRaw.ToLowerInvariant();
+            bool hookahHere = srcLower == "the hookah here" || srcLower == "hookah here" || srcLower == "a hookah here";
+            string srcDecl;
+            if (hookahHere)
+                srcDecl = "из кальяна";
+            else
+            {
+                string srcRu = srcRaw;
+                if (!ContainsCyrillic(srcRu)) srcRu = TranslateText(srcRu, true);
+                srcDecl = (srcRu.StartsWith("с ", StringComparison.Ordinal) || srcRu.StartsWith("со ", StringComparison.Ordinal))
+                    ? srcRu : "из " + DeclineRuPhraseWithTail(srcRu, MorphCase.Gen);
+            }
             string contAcc = DeclineRuContainerAcc(m.Groups["cont"].Value);
             string dramWord = NumeralWordRu(n, "драм", "драма", "драмов");
             string result = prefix + "Вы набираете " + n + " " + dramWord + " " + liqGen + " " + srcDecl + " в " + contAcc + ".";
+            if (hookahHere && !string.IsNullOrEmpty(originalSrc) && originalSrc.IndexOf("&Bfresh water", StringComparison.Ordinal) >= 0)
+                result = prefix + "&yВы набираете " + n + " " + dramWord + " &B" + liqGen + "&y " + srcDecl + " в " + contAcc + ".";
             return TryDistributeObservedColors(originalSrc, result);
         }
 
@@ -11811,7 +11832,7 @@ namespace RussianLocalization
                     if (v != null) return "Перевод: memasevich · версия " + v.Major + "." + v.Minor + "." + v.Build;
                 }
                 catch { }
-                return "Перевод: memasevich · версия 1.0.25";
+                return "Перевод: memasevich · версия 1.0.26";
             }
         }
 
@@ -17161,6 +17182,39 @@ namespace RussianLocalization
 
 
 
+        private static bool IsGameplayRouteLine(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return false;
+            if (line.StartsWith("[ROUTE]:")) return true;
+            return line.StartsWith("[") && line.IndexOf("] [ROUTE]: ", StringComparison.Ordinal) == 20;
+        }
+
+        // Маркер начала сессии в дневном логе: по нему видно, с какого места начинается
+        // запуск/перезагрузка мода и к какому запуску относится запись.
+        private static void LogGameplaySessionStart(string modPath)
+        {
+            try
+            {
+                string version = "";
+                try
+                {
+                    string manifestPath = Path.Combine(modPath, "manifest.json");
+                    if (File.Exists(manifestPath))
+                    {
+                        var manifest = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(manifestPath, Encoding.UTF8));
+                        version = (string)manifest["Version"] ?? "";
+                    }
+                }
+                catch { }
+                string timeStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+                string marker = "[" + timeStamp + "] === SESSION START" +
+                                (string.IsNullOrEmpty(version) ? "" : " v" + version) +
+                                " | game " + Application.version + " ===" + Environment.NewLine;
+                AppendToLogFile("all_gameplay_texts.txt", marker);
+            }
+            catch { }
+        }
+
         /// <summary>
 
         /// Предзагрузка существующих записей из дневного лога all_gameplay_texts_DD_MM_YYYY.txt.
@@ -17251,7 +17305,7 @@ namespace RussianLocalization
 
                         }
 
-                        else if (line.StartsWith("[ROUTE]:"))
+                        else if (IsGameplayRouteLine(line))
 
                         {
 
@@ -17525,9 +17579,11 @@ namespace RussianLocalization
                     // включая попадания в кэш (2×Regex.Matches и до 4×NormalizeLogText в кадре).
                     ValidateRuntimeTranslation(original, translated);
 
+                    string timeStamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
                     string fullEntry = "---" + Environment.NewLine +
 
-                                       "[ROUTE]: " + routeName + Environment.NewLine +
+                                       "[" + timeStamp + "] [ROUTE]: " + routeName + Environment.NewLine +
 
                                        "[RAW]: " + logOriginal + Environment.NewLine +
 
@@ -25071,11 +25127,11 @@ namespace RussianLocalization
 
         private static readonly System.Text.RegularExpressions.Regex AmpRainbowRunRegex =
 
-            new System.Text.RegularExpressions.Regex(@"(?:&[A-Za-z][A-Za-z]){3,}", System.Text.RegularExpressions.RegexOptions.Compiled);
+            new System.Text.RegularExpressions.Regex(@"(?:&[A-Za-z] ?[A-Za-z]{1,3}){3,}", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static readonly System.Text.RegularExpressions.Regex AmpRainbowLetterRegex =
 
-            new System.Text.RegularExpressions.Regex(@"&([A-Za-z])([A-Za-z])", System.Text.RegularExpressions.RegexOptions.Compiled);
+            new System.Text.RegularExpressions.Regex(@"&([A-Za-z])( ?[A-Za-z]{1,3})", System.Text.RegularExpressions.RegexOptions.Compiled);
 
 
 
@@ -25139,7 +25195,8 @@ namespace RussianLocalization
 
                     if (ci >= n) ci = n - 1;
 
-                    outSb.Append('&').Append(colors[ci]).Append(translated[i]);
+                    if (translated[i] == ' ') outSb.Append(' ');
+                    else outSb.Append('&').Append(colors[ci]).Append(translated[i]);
 
                 }
 
