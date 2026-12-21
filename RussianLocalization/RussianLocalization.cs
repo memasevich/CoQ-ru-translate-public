@@ -12311,7 +12311,7 @@ namespace RussianLocalization
 
                 string snEarly = SuperNormalize(earlyTrimmed);
                 string origKeyEarly;
-                if (normalizedKeyDictionary.TryGetValue(snEarly, out origKeyEarly))
+                if (AllowNormalizedKeyFallback(earlyTrimmed) && normalizedKeyDictionary.TryGetValue(snEarly, out origKeyEarly))
                 {
                     if (staticDictionary.TryGetValue(origKeyEarly, out earlyExactMatch))
                     {
@@ -12362,7 +12362,7 @@ namespace RussianLocalization
 
                 string origKey;
 
-                if (normalizedKeyDictionary.TryGetValue(earlySn, out origKey))
+                if (AllowNormalizedKeyFallback(cleanL) && normalizedKeyDictionary.TryGetValue(earlySn, out origKey))
 
                 {
 
@@ -13117,7 +13117,7 @@ namespace RussianLocalization
 
 
 
-                if (!isKeyName || hasBrackets)
+                if ((!isKeyName || hasBrackets) && AllowNormalizedKeyFallback(trimmed))
 
                 {
 
@@ -13220,7 +13220,7 @@ namespace RussianLocalization
 
                     string strippedSn = SuperNormalize(strippedText);
                     string strippedOrigKey;
-                    if (normalizedKeyDictionary.TryGetValue(strippedSn, out strippedOrigKey))
+                    if (AllowNormalizedKeyFallback(strippedText) && normalizedKeyDictionary.TryGetValue(strippedSn, out strippedOrigKey))
                     {
                         if (staticDictionary.TryGetValue(strippedOrigKey, out strippedExact))
                         {
@@ -14970,7 +14970,7 @@ namespace RussianLocalization
                     string bareHit;
                     if (staticDictionary.TryGetValue(bareName, out bareHit)) return bareHit;
                     string bareOrigKey;
-                    if (normalizedKeyDictionary.TryGetValue(SuperNormalize(bareName), out bareOrigKey) &&
+                    if (AllowNormalizedKeyFallback(bareName) && normalizedKeyDictionary.TryGetValue(SuperNormalize(bareName), out bareOrigKey) &&
                         staticDictionary.TryGetValue(bareOrigKey, out bareHit))
                     {
                         return RestoreStrippedPunctuation(bareName, bareOrigKey, bareHit);
@@ -15264,7 +15264,7 @@ namespace RussianLocalization
 
                 
 
-                if (!isKeyName || hasBrackets)
+                if ((!isKeyName || hasBrackets) && AllowNormalizedKeyFallback(trimmedCore))
 
                 {
 
@@ -16567,6 +16567,23 @@ namespace RussianLocalization
         }
 
 
+
+        // Нормализация убирает пунктуацию (включая точку и минус), поэтому
+        // числовые значения вроде "15" и "1.5" или "-1" и "1" дают один ключ.
+        // Для строк с цифрами или без букв этот fallback отключаем: точные
+        // числовые формы не должны подменяться соседними словарными ключами.
+        private static bool AllowNormalizedKeyFallback(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            bool hasLetter = false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (char.IsDigit(c)) return false;
+                if (char.IsLetter(c)) hasLetter = true;
+            }
+            return hasLetter;
+        }
 
         public static string SuperNormalize(string text)
 
@@ -21143,7 +21160,7 @@ namespace RussianLocalization
             }
             string sn = SuperNormalize(p);
             string orig;
-            if (!string.IsNullOrEmpty(sn) && normalizedKeyDictionary.TryGetValue(sn, out orig) && !string.IsNullOrEmpty(orig))
+            if (!string.IsNullOrEmpty(sn) && AllowNormalizedKeyFallback(p) && normalizedKeyDictionary.TryGetValue(sn, out orig) && !string.IsNullOrEmpty(orig))
             {
                 if (staticDictionary.TryGetValue(orig, out hit) && !string.IsNullOrEmpty(hit) && ContainsCyrillic(hit))
                 {
@@ -26083,7 +26100,7 @@ namespace RussianLocalization
 
 
 
-                if (!isKeyName || hasBrackets)
+                if ((!isKeyName || hasBrackets) && AllowNormalizedKeyFallback(trimmedCore))
 
                 {
 
