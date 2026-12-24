@@ -363,6 +363,7 @@ namespace RussianLocalization
             {
                 if (IsEnabled)
                 {
+                    try { RussianMarkov.StartLoad(); } catch { }
                     TranslationJournal.RetranslateAll();
                     RestoreAbilityAndEffectNames(true);
                 }
@@ -2679,7 +2680,9 @@ namespace RussianLocalization
                     try
                     {
                         RussianMarkov.Patch();
-                        RussianMarkov.StartLoad();
+                        // Если перевод выключен на старте (F10), не грузим 7-МБ корпус
+                        // и не строим цепь в фоне: это даёт фризы сразу после загрузки.
+                        if (IsEnabled) RussianMarkov.StartLoad();
                     }
                     catch (Exception exMarkov)
                     {
@@ -26581,7 +26584,7 @@ namespace RussianLocalization
 
 
 
-            if (textComponent == null) return;
+            if (!TranslationEngine.IsEnabled || textComponent == null) return;
 
 
 
@@ -26721,7 +26724,7 @@ namespace RussianLocalization
 
 
 
-            if (textComponent == null) return;
+            if (!TranslationEngine.IsEnabled || textComponent == null) return;
 
 
 
@@ -27361,7 +27364,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && __instance != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && __instance != null)
 
 
 
@@ -27427,7 +27430,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled)
 
 
 
@@ -27471,7 +27474,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && __instance != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && __instance != null)
 
 
 
@@ -27537,7 +27540,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled)
 
 
 
@@ -27581,7 +27584,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && __instance != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && __instance != null)
 
 
 
@@ -27647,7 +27650,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled)
 
 
 
@@ -27691,7 +27694,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && __instance != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && __instance != null)
 
 
 
@@ -27757,7 +27760,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled)
 
 
 
@@ -27801,7 +27804,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && __instance != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && __instance != null)
 
 
 
@@ -27867,7 +27870,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled)
 
 
 
@@ -27911,7 +27914,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && __instance != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && __instance != null)
 
 
 
@@ -27977,7 +27980,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && sourceText != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && sourceText != null)
 
 
 
@@ -28027,7 +28030,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && __instance != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && __instance != null)
 
 
 
@@ -28091,7 +28094,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && __instance != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && __instance != null)
 
 
 
@@ -28155,7 +28158,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && __instance != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && __instance != null)
 
 
 
@@ -28219,7 +28222,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized && __instance != null)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled && __instance != null)
 
 
 
@@ -28379,7 +28382,7 @@ namespace RussianLocalization
 
 
 
-            if (TranslationEngine.Initialized)
+            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled)
 
 
 
