@@ -10,6 +10,10 @@ namespace RussianLocalization
     {
         public static void Prefix(DescriptionBuilder __instance)
         {
+            // Когда перевод выключен (F10), не трогаем DescriptionBuilder и не гоняем
+            // морфологию на каждом тултипе — иначе осмотр объектов подлагивает.
+            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled)
+                return;
             // Если компонентов мало или нет базового слова - выходим
             if (__instance.Count <= 1 || string.IsNullOrEmpty(__instance.PrimaryBase))
                 return;
