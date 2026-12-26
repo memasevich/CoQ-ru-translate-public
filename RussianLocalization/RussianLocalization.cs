@@ -107,6 +107,13 @@ namespace RussianLocalization
         // null означает «префильтр неприменим, вызываем Regex как раньше».
         private static readonly List<string> patternLiteralHints = new List<string>();
 
+        // 2026-12-26: параллельный список «шаблон умеет работать с разметкой».
+        // Шаблоны вроде "^(?<pre>.*?)fresh water(?<suf>.*?)$" рассчитаны на обычный
+        // текст, но из-за .* захватывают {{W|...}} и переводят обрывки внутри
+        // цветовых обёрток ("{{W|Autoget fresh water}}" -> "{{W|Autoget пресной воды}}").
+        // Для строк с {{...}} пропускаем правила, в regex/замене которых нет разметки.
+        private static readonly List<bool> patternHandlesMarkup = new List<bool>();
+
         private static bool patternTimeoutLogged;
 
 
@@ -234,6 +241,9 @@ namespace RussianLocalization
                 // UI-виджетов. Обратный словарь (русский -> английский) неоднозначен
                 // ("Все" <- all/All/everyone) и давал мусор вроде «int o» вместо ALL
                 // или подменял имя игрока в окне торговли.
+                // Дополнительно сверяем, что виджет всё ещё показывает именно наш
+                // перевод: иначе устаревший оригинал (например, вес [20 lbs.] из
+                // прошлой строки инвентаря) затирал актуальный текст после F10.
                 var tmps = Resources.FindObjectsOfTypeAll<TMPro.TMP_Text>();
                 for (int i = 0; i < tmps.Length; i++)
                 {
@@ -247,11 +257,20 @@ namespace RussianLocalization
                     }
                     if (cur.IndexOf("[F10]", StringComparison.OrdinalIgnoreCase) >= 0)
                         continue;
+                    // TMP-текст внутри UITextSkin восстанавливается через сам UITextSkin.
+                    bool belongsToSkin = false;
+                    try { belongsToSkin = t.GetComponent<XRL.UI.UITextSkin>() != null; } catch { }
+                    if (belongsToSkin)
+                    {
+                        RuntimeTranslator.ForgetTmpOriginal(t);
+                        continue;
+                    }
                     string orig;
-                    if (RuntimeTranslator.TryGetTmpOriginal(t, out orig) && !string.IsNullOrEmpty(orig))
+                    if (RuntimeTranslator.TryGetTmpOriginal(t, cur, out orig) && !string.IsNullOrEmpty(orig))
                     {
                         try { t.text = orig; } catch { }
                     }
+                    RuntimeTranslator.ForgetTmpOriginal(t);
                 }
                 var ugui = Resources.FindObjectsOfTypeAll<UnityEngine.UI.Text>();
                 for (int i = 0; i < ugui.Length; i++)
@@ -275,15 +294,20 @@ namespace RussianLocalization
                     if (!string.IsNullOrEmpty(cur) && cur.IndexOf("Русификатор", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         skin.SetText("Localizer disabled [F10]");
+                        ClearUtsTranslation(skin);
                         continue;
                     }
                     if (!string.IsNullOrEmpty(cur) && cur.IndexOf("memasevich", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        ClearUtsTranslation(skin);
                         continue;
+                    }
                     string orig;
-                    if (_utsOriginalText.TryGetValue(skin, out orig) && !string.IsNullOrEmpty(orig))
+                    if (TryGetUtsOriginalForCurrent(skin, cur, out orig) && !string.IsNullOrEmpty(orig))
                     {
                         try { skin.SetText(orig); } catch { }
                     }
+                    ClearUtsTranslation(skin);
                 }
             }
             catch { }
@@ -7571,6 +7595,29 @@ namespace RussianLocalization
             { ":: Вы проходите мимо лужи из слабого соли.", ":: Вы проходите мимо лужи слабого рассола." },
         };
 
+        private static bool IsKnownFactionForWrapper(string inner)
+        {
+            if (string.IsNullOrEmpty(inner)) return false;
+            string key = inner.Trim();
+            if (key.Length == 0) return false;
+            string match = key;
+            if (!factionCases.ContainsKey(match))
+            {
+                if (factionCases.ContainsKey("The " + match)) match = "The " + match;
+                else if (match.StartsWith("the ", StringComparison.OrdinalIgnoreCase))
+                {
+                    string noThe = match.Substring(4);
+                    if (factionCases.ContainsKey(noThe)) match = noThe;
+                    else if (factionCases.ContainsKey("The " + noThe)) match = "The " + noThe;
+                }
+            }
+            if (factionCases.ContainsKey(match)) return true;
+            string probe;
+            if (Base213DisplayText.TryGet(key, out probe) && !string.IsNullOrEmpty(probe)) return true;
+            if (DiasporaOptionalText.TryGet(key, out probe) && !string.IsNullOrEmpty(probe)) return true;
+            return false;
+        }
+
         // Qud wraps some relation subjects in markup: {{rules|The hindren of Bey Lah}}
         // or {{C|The Cult of Mumasp}}. Translate the inner faction before any
         // relation/paragraph handler sees the string.
@@ -7597,6 +7644,12 @@ namespace RussianLocalization
             if (inner.Length < 3 || !char.IsLetter(inner[0])
                 || inner.IndexOf('[') >= 0 || inner.IndexOf(']') >= 0) return text;
             if (inner.IndexOf('{') >= 0) return text;
+            // Обёртка {{W|...}}/{{y|...}} несёт и обычные UI-подписи (опции, меню),
+            // а не только имена фракций. Переписывать произвольную фразу через
+            // TranslateFactionCase нельзя: перевод строки «замораживался», и
+            // последующая обработка портила латинские термины (Harmony -> Гармония,
+            // A-Z -> А-Я, UI -> ИНТЕРФЕЙС). Пропускаем только известные фракции.
+            if (!IsKnownFactionForWrapper(inner)) return text;
             string translated = TranslateFactionCase(inner, "nom");
             if (string.IsNullOrEmpty(translated) || string.Equals(translated, inner, StringComparison.Ordinal))
                 return text;
@@ -10143,12 +10196,60 @@ namespace RussianLocalization
             return score;
         }
 
+        private static bool HasAmpColorMarkup(string pattern)
+        {
+            if (string.IsNullOrEmpty(pattern)) return false;
+            for (int i = 0; i < pattern.Length - 1; i++)
+            {
+                if (pattern[i] != '&') continue;
+                int j = i + 1;
+                if (pattern[j] == '\\' && j + 1 < pattern.Length) j++;
+                char c = pattern[j];
+                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '[')
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool PatternRuleHandlesMarkup(string pattern, string replacement)
+        {
+            if (!string.IsNullOrEmpty(pattern))
+            {
+                if (pattern.IndexOf("{{", StringComparison.Ordinal) >= 0) return true;
+                if (pattern.IndexOf(@"\{\{", StringComparison.Ordinal) >= 0) return true;
+                if (pattern.IndexOf("}}", StringComparison.Ordinal) >= 0) return true;
+                if (pattern.IndexOf(@"\}\}", StringComparison.Ordinal) >= 0) return true;
+                if (pattern.IndexOf("<color", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                if (pattern.IndexOf("</color", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                if (pattern.IndexOf("&lt;", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                if (pattern.IndexOf("&gt;", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                if (HasAmpColorMarkup(pattern)) return true;
+            }
+            if (!string.IsNullOrEmpty(replacement))
+            {
+                if (replacement.IndexOf("{{", StringComparison.Ordinal) >= 0) return true;
+                if (replacement.IndexOf(@"\{\{", StringComparison.Ordinal) >= 0) return true;
+                if (replacement.IndexOf("<color", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                if (HasAmpColorMarkup(replacement)) return true;
+            }
+            return false;
+        }
+
+        private static bool ContainsQudMarkupForPattern(string candidate)
+        {
+            return !string.IsNullOrEmpty(candidate)
+                && (candidate.IndexOf("{{", StringComparison.Ordinal) >= 0
+                    || candidate.IndexOf("}}", StringComparison.Ordinal) >= 0);
+        }
+
         private static void BuildPatternLiteralHints()
         {
             patternLiteralHints.Clear();
+            patternHandlesMarkup.Clear();
             for (int i = 0; i < patternDictionary.Count; i++)
             {
                 patternLiteralHints.Add(ExtractRequiredLiteralHint(patternDictionary[i].Key.ToString(), 6));
+                patternHandlesMarkup.Add(PatternRuleHandlesMarkup(patternDictionary[i].Key.ToString(), patternDictionary[i].Value));
             }
 
             int hinted = 0;
@@ -10515,6 +10616,8 @@ namespace RussianLocalization
 
                 string restoreColor = (ci == bareIndex) ? bareColorPrefix : "";
 
+                bool candidateHasQudMarkup = ContainsQudMarkupForPattern(candidate);
+
                 for (int i = 0; i < patternDictionary.Count; i++)
 
                 {
@@ -10522,6 +10625,11 @@ namespace RussianLocalization
                     var rule = patternDictionary[i];
 
                     var regex = rule.Key;
+
+                    // Шаблон без поддержки {{...}} не должен захватывать цветовые обёртки
+                    // как обычный текст: иначе "Show collector's seals..." внутри {{W|...}}
+                    // рвётся на "seals on the main menu}} ... Show коллектор".
+                    if (candidateHasQudMarkup && i < patternHandlesMarkup.Count && !patternHandlesMarkup[i]) continue;
 
                     // 2026-12-04: дешёвый префильтр. Если у шаблона есть обязательный
                     // литерал (вне групп и без квантора), а в кандидате его нет —
@@ -11618,6 +11726,10 @@ namespace RussianLocalization
                     int next = m.Index + m.Length;
 
                     if (next < source.Length && char.IsLetter(source[next])) return false;
+
+                    int prev = m.Index - 1;
+
+                    if (prev >= 0 && char.IsLetter(source[prev])) return false;
 
                 }
 
@@ -14012,7 +14124,7 @@ namespace RussianLocalization
 
 
 
-                if (text[i] == '&' && i < len - 1 && (char.IsLetter(text[i + 1]) || text[i + 1] == '&'))
+                if (text[i] == '&' && i < len - 1 && char.IsLetter(text[i + 1]))
 
 
 
@@ -24003,9 +24115,19 @@ namespace RussianLocalization
 
                 System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
 
-                if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled || string.IsNullOrEmpty(text)) return;
+                if (!TranslationEngine.Initialized) return;
 
-                if (text.IndexOf("memasevich", StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf("[F10]", StringComparison.OrdinalIgnoreCase) >= 0) return;
+                if (!TranslationEngine.IsEnabled || string.IsNullOrEmpty(text))
+                {
+                    ClearUtsTranslation(__instance);
+                    return;
+                }
+
+                if (text.IndexOf("memasevich", StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf("[F10]", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    ClearUtsTranslation(__instance);
+                    return;
+                }
 
                 
 
@@ -24013,7 +24135,11 @@ namespace RussianLocalization
 
                 ScanAlpha(text, out hasCyr, out hasEng);
 
-                if (hasCyr && !hasEng) return;
+                if (hasCyr && !hasEng)
+                {
+                    ClearUtsTranslation(__instance);
+                    return;
+                }
 
 
 
@@ -24097,9 +24223,9 @@ namespace RussianLocalization
 
                 string originalForSkin = text;
                 string tr = TranslationEngine.Translate(text);
-                if (!string.IsNullOrEmpty(tr) && tr != text)
+                bool translated = !string.IsNullOrEmpty(tr) && tr != text;
+                if (translated)
                 {
-                    RememberUtsOriginal(__instance, originalForSkin);
                     text = tr;
                 }
 
@@ -24107,6 +24233,11 @@ namespace RussianLocalization
                 {
                     text = SafeClipText(text, 72, true);
                 }
+
+                if (translated)
+                    RememberUtsTranslation(__instance, originalForSkin, text);
+                else
+                    ClearUtsTranslation(__instance);
 
                 if (DIAG_LOG_SETTEXT_INPUT)
 
@@ -24154,21 +24285,49 @@ namespace RussianLocalization
 
             new System.Runtime.CompilerServices.ConditionalWeakTable<object, string>();
 
-        // Оригинальный (английский) текст, который последним перевёл каждый UITextSkin.
-        // Нужен для точного восстановления по F10 без обратного словаря.
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, string> _utsOriginalText =
-
-            new System.Runtime.CompilerServices.ConditionalWeakTable<object, string>();
-
-        private static void RememberUtsOriginal(object instance, string original)
+        // Оригинальный (английский) и переведённый текст, который последним
+        // записал наш хук в UITextSkin. Восстанавливаем оригинал только если
+        // виджет всё ещё показывает именно этот перевод. ConditionalWeakTable
+        // не держит UITextSkin от сборки мусора.
+        private sealed class UtsSavedTranslation
         {
-            if (instance == null || string.IsNullOrEmpty(original)) return;
+            public string Original;
+            public string Translated;
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, UtsSavedTranslation> _utsSavedTranslation =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<object, UtsSavedTranslation>();
+
+        private static void RememberUtsTranslation(object instance, string original, string translated)
+        {
+            if (instance == null || string.IsNullOrEmpty(original) || string.IsNullOrEmpty(translated)) return;
             try
             {
-                _utsOriginalText.Remove(instance);
-                _utsOriginalText.Add(instance, original);
+                _utsSavedTranslation.Remove(instance);
+                _utsSavedTranslation.Add(instance, new UtsSavedTranslation { Original = original, Translated = translated });
             }
             catch { }
+        }
+
+        private static void ClearUtsTranslation(object instance)
+        {
+            if (instance == null) return;
+            try { _utsSavedTranslation.Remove(instance); } catch { }
+        }
+
+        private static bool TryGetUtsOriginalForCurrent(object instance, string current, out string original)
+        {
+            original = null;
+            if (instance == null || string.IsNullOrEmpty(current)) return false;
+            try
+            {
+                UtsSavedTranslation saved;
+                if (!_utsSavedTranslation.TryGetValue(instance, out saved) || saved == null) return false;
+                if (!string.Equals(saved.Translated, current, StringComparison.Ordinal)) return false;
+                original = saved.Original;
+                return !string.IsNullOrEmpty(original);
+            }
+            catch { return false; }
         }
 
 
@@ -24261,13 +24420,30 @@ namespace RussianLocalization
 
                 System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
 
-                if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled || _utsTextField == null || __instance == null) return;
+                if (!TranslationEngine.Initialized || _utsTextField == null || __instance == null) return;
+
+                if (!TranslationEngine.IsEnabled)
+                {
+                    ClearUtsTranslation(__instance);
+                    _utsLastApplied.Remove(__instance);
+                    return;
+                }
 
                 string cur = _utsTextField.GetValue(__instance) as string;
 
-                if (string.IsNullOrEmpty(cur)) return;
+                if (string.IsNullOrEmpty(cur))
+                {
+                    ClearUtsTranslation(__instance);
+                    _utsLastApplied.Remove(__instance);
+                    return;
+                }
 
 
+
+                UtsSavedTranslation savedForCur;
+                if (_utsSavedTranslation.TryGetValue(__instance, out savedForCur) && savedForCur != null
+                    && string.Equals(savedForCur.Translated, cur, StringComparison.Ordinal))
+                    return;
 
                 string lastApplied;
 
@@ -24279,7 +24455,11 @@ namespace RussianLocalization
 
                 ScanAlpha(cur, out hasCyr, out hasEng);
 
-                if (hasCyr && !hasEng) return;
+                if (hasCyr && !hasEng)
+                {
+                    ClearUtsTranslation(__instance);
+                    return;
+                }
 
 
 
@@ -24313,13 +24493,17 @@ namespace RussianLocalization
 
                     string bigResult;
 
-                    if (!TryTranslateExactPreservingPadding(cur, out bigResult)) return;
+                    if (!TryTranslateExactPreservingPadding(cur, out bigResult))
+                    {
+                        ClearUtsTranslation(__instance);
+                        return;
+                    }
 
 
 
                     string bigOriginal = cur;
                     _utsTextField.SetValue(__instance, bigResult);
-                    RememberUtsOriginal(__instance, bigOriginal);
+                    RememberUtsTranslation(__instance, bigOriginal, bigResult);
 
                     _utsLastApplied.Remove(__instance);
 
@@ -24340,12 +24524,21 @@ namespace RussianLocalization
                     }
                     if (tr != cur)
                     {
-                        string shortOriginal = cur;
                         _utsTextField.SetValue(__instance, tr);
-                        RememberUtsOriginal(__instance, shortOriginal);
+                        RememberUtsTranslation(__instance, cur, tr);
                         _utsLastApplied.Remove(__instance);
                         _utsLastApplied.Add(__instance, tr);
                     }
+                    else
+                    {
+                        ClearUtsTranslation(__instance);
+                        _utsLastApplied.Remove(__instance);
+                    }
+                }
+                else
+                {
+                    ClearUtsTranslation(__instance);
+                    _utsLastApplied.Remove(__instance);
                 }
 
             }
@@ -24432,6 +24625,7 @@ namespace RussianLocalization
             private static readonly System.Collections.Generic.Dictionary<int, string> _uiLastText = new System.Collections.Generic.Dictionary<int, string>();
 
             private static readonly System.Collections.Generic.Dictionary<int, string> _originalText = new System.Collections.Generic.Dictionary<int, string>();
+            private static readonly System.Collections.Generic.Dictionary<int, string> _translatedText = new System.Collections.Generic.Dictionary<int, string>();
 
             private static RuntimeTranslator _instance;
 
@@ -24663,61 +24857,94 @@ namespace RussianLocalization
 
 
 
-            internal static bool TryGetTmpOriginal(TMPro.TMP_Text t, out string original)
+            internal static bool TryGetTmpOriginal(TMPro.TMP_Text t, string current, out string original)
             {
                 original = null;
-                if (t == null) return false;
+                if (t == null || string.IsNullOrEmpty(current)) return false;
                 try
                 {
                     int id = t.GetInstanceID();
-                    return _originalText.TryGetValue(id, out original);
+                    string translated;
+                    if (!_translatedText.TryGetValue(id, out translated) || !string.Equals(translated, current, StringComparison.Ordinal))
+                        return false;
+                    return _originalText.TryGetValue(id, out original) && !string.IsNullOrEmpty(original);
                 }
                 catch { return false; }
             }
 
-            private static void ScanAllTMPText()
-
+            internal static bool IsTmpTranslatedValue(TMPro.TMP_Text t, string current)
             {
+                if (t == null || string.IsNullOrEmpty(current)) return false;
+                try
+                {
+                    int id = t.GetInstanceID();
+                    string translated;
+                    return _translatedText.TryGetValue(id, out translated) && string.Equals(translated, current, StringComparison.Ordinal);
+                }
+                catch { return false; }
+            }
 
+            internal static void RememberTmpTranslation(TMPro.TMP_Text t, string original, string translated)
+            {
+                if (t == null || string.IsNullOrEmpty(original) || string.IsNullOrEmpty(translated)) return;
+                try
+                {
+                    int id = t.GetInstanceID();
+                    _originalText[id] = original;
+                    _translatedText[id] = translated;
+                }
+                catch { }
+            }
+
+            internal static void ForgetTmpOriginal(TMPro.TMP_Text t)
+            {
+                if (t == null) return;
+                try
+                {
+                    int id = t.GetInstanceID();
+                    _originalText.Remove(id);
+                    _translatedText.Remove(id);
+                }
+                catch { }
+            }
+
+            private static void ScanAllTMPText()
+            {
                 var all = Resources.FindObjectsOfTypeAll<TMPro.TMP_Text>();
-
                 if (all == null || all.Length == 0) return;
 
-
-
                 foreach (var t in all)
-
                 {
-
                     if (t == null) continue;
-
                     int id;
-
                     try { id = t.GetInstanceID(); }
-
                     catch { continue; }
-
-
 
                     string cur;
-
                     try { cur = t.text; }
-
                     catch { continue; }
-
-                    if (string.IsNullOrEmpty(cur)) continue;
-
-
+                    if (string.IsNullOrEmpty(cur))
+                    {
+                        _originalText.Remove(id);
+                        _translatedText.Remove(id);
+                        continue;
+                    }
 
                     if (_tmpLastText.TryGetValue(id, out string lastText) && lastText == cur) continue;
 
                     if (!TranslationEngine.IsEnabled)
                     {
-                        if (_originalText.TryGetValue(id, out string originalTmp) && ContainsCyrillic(cur))
+                        string savedTranslated;
+                        string originalTmp;
+                        if (_translatedText.TryGetValue(id, out savedTranslated)
+                            && string.Equals(savedTranslated, cur, StringComparison.Ordinal)
+                            && _originalText.TryGetValue(id, out originalTmp))
                         {
                             try { t.text = originalTmp; } catch { }
                             _tmpLastText[id] = originalTmp;
                         }
+                        _originalText.Remove(id);
+                        _translatedText.Remove(id);
                         continue;
                     }
 
@@ -24725,46 +24952,36 @@ namespace RussianLocalization
 
                     _tmpLastText[id] = cur;
 
+                    if (IsTmpTranslatedValue(t, cur)) continue;
 
-
-                    if (!HasEnglish(cur)) continue;
-
-
-
-                    string translated;
-
-                    try { translated = TranslationEngine.Translate(cur); }
-
-                    catch { continue; }
-
-                    if (!string.IsNullOrEmpty(translated) && translated != cur)
-
+                    if (!HasEnglish(cur))
                     {
-
-                        try 
-
-                        {
-                            _originalText[id] = cur;
-
-                            t.text = translated;
-
-                            _tmpLastText[id] = translated;
-
-                        }
-
-                        catch { }
-
+                        _originalText.Remove(id);
+                        _translatedText.Remove(id);
+                        continue;
                     }
 
+                    string translated;
+                    try { translated = TranslationEngine.Translate(cur); }
+                    catch { continue; }
+                    if (!string.IsNullOrEmpty(translated) && translated != cur)
+                    {
+                        try
+                        {
+                            _originalText[id] = cur;
+                            _translatedText[id] = translated;
+                            t.text = translated;
+                            _tmpLastText[id] = translated;
+                        }
+                        catch { }
+                    }
+                    else
+                    {
+                        _originalText.Remove(id);
+                        _translatedText.Remove(id);
+                    }
                 }
-
             }
-
-
-
-            
-
-
 
             // Обходит ВСЕ активные UIDocument'ы (док, лист персонажа, оверлеи) раз в тик.
 
@@ -27338,19 +27555,37 @@ namespace RussianLocalization
     [HarmonyPriority(100)]
     public static class TMPText_Patch
     {
-        public static void Prefix(ref string value)
+        public static void Prefix(TMPro.TMP_Text __instance, ref string value)
         {
-            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled)
+            if (!TranslationEngine.Initialized) return;
+            if (!TranslationEngine.IsEnabled)
             {
-                if (!UITextReentrancyGuard.TryEnter()) return;
-                try
+                TranslationEngine.RuntimeTranslator.ForgetTmpOriginal(__instance);
+                return;
+            }
+            if (__instance == null || string.IsNullOrEmpty(value))
+            {
+                TranslationEngine.RuntimeTranslator.ForgetTmpOriginal(__instance);
+                return;
+            }
+            if (!UITextReentrancyGuard.TryEnter()) return;
+            try
+            {
+                string original = value;
+                string translated = TranslationEngine.Translate(value);
+                if (!string.IsNullOrEmpty(translated) && !string.Equals(translated, original, StringComparison.Ordinal))
                 {
-                    value = TranslationEngine.Translate(value);
+                    value = translated;
+                    TranslationEngine.RuntimeTranslator.RememberTmpTranslation(__instance, original, translated);
                 }
-                finally
+                else if (!TranslationEngine.RuntimeTranslator.IsTmpTranslatedValue(__instance, value))
                 {
-                    UITextReentrancyGuard.Exit();
+                    TranslationEngine.RuntimeTranslator.ForgetTmpOriginal(__instance);
                 }
+            }
+            finally
+            {
+                UITextReentrancyGuard.Exit();
             }
         }
 
