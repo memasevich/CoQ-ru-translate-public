@@ -143,21 +143,53 @@ namespace RussianLocalization
                     try
                     {
                         string json = File.ReadAllText(formsPath, Encoding.UTF8);
-                        string formsPartsDir = Path.Combine(modPath, "forms_dictionary_parts");
-                        if (Directory.Exists(formsPartsDir))
+                        string[] formsParts = null;
+                        string[] formsPartTexts = null;
+                        if (Directory.Exists(Path.Combine(modPath, "forms_dictionary_parts")))
                         {
-                            string[] formsParts = Directory.GetFiles(formsPartsDir, "forms_dictionary.part*");
+                            formsParts = Directory.GetFiles(Path.Combine(modPath, "forms_dictionary_parts"), "forms_dictionary.part*");
                             if (formsParts.Length > 0)
                             {
                                 Array.Sort(formsParts, StringComparer.Ordinal);
-                                var formsJsonBuilder = new System.Text.StringBuilder();
-                                foreach (string formsPartPath in formsParts)
-                                    formsJsonBuilder.Append(File.ReadAllText(formsPartPath, Encoding.UTF8));
+                                formsPartTexts = new string[formsParts.Length];
+                                int totalLen = 0;
+                                for (int pi = 0; pi < formsParts.Length; pi++)
+                                {
+                                    formsPartTexts[pi] = File.ReadAllText(formsParts[pi], Encoding.UTF8);
+                                    totalLen += formsPartTexts[pi].Length;
+                                }
+                                var formsJsonBuilder = new System.Text.StringBuilder(totalLen);
+                                for (int pi = 0; pi < formsPartTexts.Length; pi++) formsJsonBuilder.Append(formsPartTexts[pi]);
                                 json = formsJsonBuilder.ToString();
                             }
                         }
+                        Newtonsoft.Json.Linq.JObject root = null;
+                        Exception formsParseError = null;
+                        try { root = Newtonsoft.Json.Linq.JObject.Parse(json); }
+                        catch (Exception exForms) { formsParseError = exForms; }
+                        if (root == null && formsPartTexts != null && formsPartTexts.Length > 1)
+                        {
+                            int partLen = json.Length;
+                            for (int take = formsPartTexts.Length - 1; take >= 1; take--)
+                            {
+                                partLen -= formsPartTexts[take].Length;
+                                try
+                                {
+                                    var candidate = Newtonsoft.Json.Linq.JObject.Parse(json.Substring(0, partLen));
+                                    if (candidate != null)
+                                    {
+                                        root = candidate;
+                                        json = json.Substring(0, partLen);
+                                        TranslationEngine.LogInfo("[RussianLocalization] Ignored " + (formsPartTexts.Length - take) + " stale trailing forms part(s).");
+                                        formsParseError = null;
+                                        break;
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                        if (root == null && formsParseError != null) throw formsParseError;
                         formsDictionary = new Dictionary<string, FormsEntry>(StringComparer.OrdinalIgnoreCase);
-                        var root = Newtonsoft.Json.Linq.JObject.Parse(json);
                         foreach (var prop in root.Properties())
                         {
                             FormsEntry fe = ParseFormsEntry(prop.Value as Newtonsoft.Json.Linq.JObject);
