@@ -1951,23 +1951,55 @@ namespace RussianLocalization
 
 
                         string jsonText = File.ReadAllText(dictPath, Encoding.UTF8);
-                        string dictPartsDir = Path.Combine(modPath, "dictionary_parts");
-                        if (Directory.Exists(dictPartsDir))
+                        string[] dictParts = null;
+                        string[] dictPartTexts = null;
+                        if (Directory.Exists(Path.Combine(modPath, "dictionary_parts")))
                         {
-                            string[] dictParts = Directory.GetFiles(dictPartsDir, "dictionary.part*");
+                            dictParts = Directory.GetFiles(Path.Combine(modPath, "dictionary_parts"), "dictionary.part*");
                             if (dictParts.Length > 0)
                             {
                                 Array.Sort(dictParts, StringComparer.Ordinal);
-                                var dictJsonBuilder = new StringBuilder();
-                                foreach (string dictPartPath in dictParts)
-                                    dictJsonBuilder.Append(File.ReadAllText(dictPartPath, Encoding.UTF8));
+                                dictPartTexts = new string[dictParts.Length];
+                                int totalLen = 0;
+                                for (int pi = 0; pi < dictParts.Length; pi++)
+                                {
+                                    dictPartTexts[pi] = File.ReadAllText(dictParts[pi], Encoding.UTF8);
+                                    totalLen += dictPartTexts[pi].Length;
+                                }
+                                var dictJsonBuilder = new StringBuilder(totalLen);
+                                for (int pi = 0; pi < dictPartTexts.Length; pi++) dictJsonBuilder.Append(dictPartTexts[pi]);
                                 jsonText = dictJsonBuilder.ToString();
                             }
                         }
-
-
-
-                        var dict = JsonConvert.DeserializeObject<Dictionary<string, string>>(jsonText);
+                        Dictionary<string, string> dict = null;
+                        Exception dictParseError = null;
+                        try { dict = JsonConvert.DeserializeObject<Dictionary<string, string>>(jsonText); }
+                        catch (Exception exDict) { dictParseError = exDict; }
+                        // Старый PowerShell-обновлятор (до 1.0.27) копировал новые файлы поверх старых
+                        // без удаления устаревших dictionary.partNN. Если после новых частей лежат
+                        // хвосты старого словаря, JSON ломается — отбрасываем лишние части с конца.
+                        if (dict == null && dictPartTexts != null && dictPartTexts.Length > 1)
+                        {
+                            int partLen = jsonText.Length;
+                            for (int take = dictPartTexts.Length - 1; take >= 1; take--)
+                            {
+                                partLen -= dictPartTexts[take].Length;
+                                try
+                                {
+                                    var candidate = JsonConvert.DeserializeObject<Dictionary<string, string>>(jsonText.Substring(0, partLen));
+                                    if (candidate != null)
+                                    {
+                                        dict = candidate;
+                                        jsonText = jsonText.Substring(0, partLen);
+                                        LogInfo("[RussianLocalization] Ignored " + (dictPartTexts.Length - take) + " stale trailing dictionary part(s).");
+                                        dictParseError = null;
+                                        break;
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                        if (dict == null && dictParseError != null) throw dictParseError;
 
 
 
