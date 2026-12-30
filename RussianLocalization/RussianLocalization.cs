@@ -281,8 +281,16 @@ namespace RussianLocalization
                     if (cur.IndexOf("memasevich", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         t.text = "";
+                        ClearUITextTranslation(t);
                         continue;
                     }
+                    string orig;
+                    if (TryGetUITextOriginalForCurrent(t, cur, out orig)
+                        && !string.IsNullOrEmpty(orig))
+                    {
+                        try { t.text = orig; } catch { }
+                    }
+                    ClearUITextTranslation(t);
                 }
 
                 var skins = Resources.FindObjectsOfTypeAll<XRL.UI.UITextSkin>();
@@ -303,11 +311,151 @@ namespace RussianLocalization
                         continue;
                     }
                     string orig;
+                    bool restored = false;
                     if (TryGetUtsOriginalForCurrent(skin, cur, out orig) && !string.IsNullOrEmpty(orig))
                     {
-                        try { skin.SetText(orig); } catch { }
+                        try { skin.SetText(orig); restored = true; } catch { }
                     }
                     ClearUtsTranslation(skin);
+                    // Если перевод пришёл не через SetText (например, старым сканом TMP),
+                    // skin.text уже английский, а TMP ещё русский — синхронизируем.
+                    if (!restored)
+                    {
+                        try { skin.Apply(); } catch { }
+                    }
+                }
+                try { RuntimeTranslator.RestoreAllUIToolkit(); } catch { }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Заново прогоняет видимые UITextSkin через SetText-хук при включении перевода.
+        /// ScanAllTMPText больше не трогает TMP внутри UITextSkin, поэтому без этого
+        /// открытые окна (торговля, инвентарь) оставались бы английскими до следующего SetText.
+        /// </summary>
+        internal static void RetranslateVisibleUITextSkins()
+        {
+            if (!IsEnabled) return;
+            try
+            {
+                var skins = Resources.FindObjectsOfTypeAll<XRL.UI.UITextSkin>();
+                if (skins == null) return;
+                for (int i = 0; i < skins.Length; i++)
+                {
+                    var skin = skins[i];
+                    if (skin == null) continue;
+                    string cur = skin.text;
+                    if (string.IsNullOrEmpty(cur)) continue;
+                    if (cur.IndexOf("memasevich", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    if (cur.IndexOf("[F10]", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    // Уже переведённые/кириллические строки повторно не трогаем.
+                    bool hasCyr = false;
+                    for (int j = 0; j < cur.Length; j++)
+                    {
+                        char c = cur[j];
+                        if ((c >= 'А' && c <= 'я') || c == 'Ё' || c == 'ё') { hasCyr = true; break; }
+                    }
+                    if (hasCyr) continue;
+                    try { skin.SetText(cur); } catch { }
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Сбрасывает кэш страниц BookUI (статические и динамические книги) и обновляет
+        /// открытый Modern UI экран книги. Нужно при переключении F10: иначе в кэше
+        /// остаются страницы, нарезанные на старом языке, а UITextSkin-хук повторно
+        /// переводит уже готовые строки и ломает переносы/цвета.
+        /// </summary>
+        internal static void ResetBookCachesAndRefresh()
+        {
+            try
+            {
+                System.Type bookUiType = null;
+                System.Type bookScreenType = null;
+                foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    if (bookUiType == null) { try { bookUiType = asm.GetType("XRL.UI.BookUI"); } catch { } }
+                    if (bookScreenType == null) { try { bookScreenType = asm.GetType("Qud.UI.BookScreen"); } catch { } }
+                    if (bookUiType != null && bookScreenType != null) break;
+                }
+                if (bookUiType != null)
+                {
+                    var reset = bookUiType.GetMethod("Reset",
+                        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                    if (reset != null)
+                    {
+                        try { reset.Invoke(null, null); } catch { }
+                    }
+                }
+                if (bookScreenType == null) return;
+
+                object[] screens = null;
+                try { screens = Resources.FindObjectsOfTypeAll(bookScreenType); } catch { }
+                if (screens == null || screens.Length == 0)
+                {
+                    try { screens = UnityEngine.Object.FindObjectsOfType(bookScreenType); } catch { }
+                }
+                if (screens == null) return;
+                foreach (var screenObj in screens)
+                {
+                    if (screenObj == null) continue;
+                    var comp = screenObj as UnityEngine.Component;
+                    if (comp == null || comp.gameObject == null || !comp.gameObject.activeInHierarchy) continue;
+                    try
+                    {
+                        var bookIdField = bookScreenType.GetField("BookID",
+                            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                        var bookField = bookScreenType.GetField("Book",
+                            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                        string bookId = bookIdField != null ? bookIdField.GetValue(screenObj) as string : null;
+                        object bookObj = bookField != null ? bookField.GetValue(screenObj) : null;
+                        if (string.IsNullOrEmpty(bookId) && bookObj == null) continue;
+
+                        var update = bookScreenType.GetMethod("UpdateViewFromData",
+                            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                        if (update != null)
+                        {
+                            try { update.Invoke(screenObj, null); } catch { }
+                        }
+
+                        // Обновляем и заголовок книги: при выключении/включении F10
+                        // он тоже должен соответствовать текущему языку.
+                        var titleField = bookScreenType.GetField("titleText",
+                            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                        var titleSkin = titleField != null ? titleField.GetValue(screenObj) as XRL.UI.UITextSkin : null;
+                        if (titleSkin != null)
+                        {
+                            string title = null;
+                            if (!string.IsNullOrEmpty(bookId) && bookUiType != null)
+                            {
+                                var booksField = bookUiType.GetField("Books",
+                                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                                var books = booksField != null ? booksField.GetValue(null) as System.Collections.IDictionary : null;
+                                object info = null;
+                                if (books != null && books.Contains(bookId)) info = books[bookId];
+                                if (info != null)
+                                {
+                                    var titleProp = info.GetType().GetProperty("Title",
+                                        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                                    if (titleProp != null) title = titleProp.GetValue(info) as string;
+                                }
+                            }
+                            if (title == null && bookObj != null)
+                            {
+                                var titleField2 = bookObj.GetType().GetField("Title",
+                                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                                if (titleField2 != null) title = titleField2.GetValue(bookObj) as string;
+                            }
+                            if (!string.IsNullOrEmpty(title))
+                            {
+                                try { titleSkin.SetText(title); } catch { }
+                            }
+                        }
+                    }
+                    catch { }
                 }
             }
             catch { }
@@ -390,11 +538,14 @@ namespace RussianLocalization
                     try { RussianMarkov.StartLoad(); } catch { }
                     TranslationJournal.RetranslateAll();
                     RestoreAbilityAndEffectNames(true);
+                    try { ResetBookCachesAndRefresh(); } catch { }
+                    try { RetranslateVisibleUITextSkins(); } catch { }
                 }
                 else
                 {
                     RestoreAbilityAndEffectNames(false);
                     TranslationJournal.RestoreAll();
+                    try { ResetBookCachesAndRefresh(); } catch { }
                     RestoreVisibleUIText();
                 }
             }
@@ -7704,8 +7855,8 @@ namespace RussianLocalization
             if (TranslationEngine.IsEnabled && TryTranslateFixedUiText(text, out string warning)) return warning;
             if (TranslationEngine.IsEnabled && TryTranslateCapturedVisitRow(text, out string visit)) return visit;
             if (TranslationEngine.IsEnabled && text != null && ObservedIkishShrine.TryGetValue(text, out string shrine)) return shrine;
-            if (Base213DisplayText.TryGet(text, out string base213Text)) return ResolveCommandKeyPlaceholders(base213Text);
-            if (DiasporaOptionalText.TryGet(text, out string dlcText)) return ResolveCommandKeyPlaceholders(dlcText);
+            if (Base213DisplayText.TryGet(text, out string base213Text)) return StripEmptyColorBlocks(ResolveCommandKeyPlaceholders(base213Text));
+            if (DiasporaOptionalText.TryGet(text, out string dlcText)) return StripEmptyColorBlocks(ResolveCommandKeyPlaceholders(dlcText));
             if (IsEnabled && LiquidQuantityDisplay.TryTranslate(text, out string measuredLiquid))
             {
                 LogAllGameplayText(text, measuredLiquid, "Translate");
@@ -7773,7 +7924,8 @@ namespace RussianLocalization
             translated = PreserveOuterWhitespace(originalInput, translated);
             translated = PreserveLeadingHotkey(originalInput, translated);
             translated = PreserveHotkeyTokens(originalInput, translated);
-            string finalResult = ResolveCommandKeyPlaceholders(translated);
+            translated = StripEmptyColorBlocks(translated);
+            string finalResult = StripEmptyColorBlocks(ResolveCommandKeyPlaceholders(translated));
             if (finalCacheKey != null && finalResult != null && finalTranslateCache.Count < FinalCacheMaxEntries)
                 finalTranslateCache[finalCacheKey] = finalResult;
             return finalResult;
@@ -7978,7 +8130,7 @@ namespace RussianLocalization
             EnsureInitialized();
             text = PreprocessObservedText(text);
             string preExactCore;
-            if (staticDictionary.TryGetValue(text, out preExactCore) && !string.IsNullOrEmpty(preExactCore) && ContainsCyrillic(preExactCore)) return preExactCore;
+            if (staticDictionary.TryGetValue(text, out preExactCore) && !string.IsNullOrEmpty(preExactCore) && ContainsCyrillic(preExactCore)) return StripEmptyColorBlocks(preExactCore);
             string concatenatedCoreRu;
             if (TryTranslateConcatenatedSentences(text, out concatenatedCoreRu)) return concatenatedCoreRu;
             string pronounCoreRu;
@@ -8845,11 +8997,11 @@ namespace RussianLocalization
 
                     // Схлопываем последовательные одинаковые открывающие цветовые теги
 
-                    result = System.Text.RegularExpressions.Regex.Replace(result, @"(<color=[^>]+>)([ \t]*\1)+", "$1");
+                    result = System.Text.RegularExpressions.Regex.Replace(result, @"(<color=[^>]+>)(\1)+", "$1");
 
                     // Схлопываем последовательные закрывающие теги
 
-                    result = System.Text.RegularExpressions.Regex.Replace(result, @"(</color>)([ \t]*\1)+", "$1");
+                    result = System.Text.RegularExpressions.Regex.Replace(result, @"(</color>)(\1)+", "$1");
 
                     
 
@@ -11045,10 +11197,7 @@ namespace RussianLocalization
                         result = System.Text.RegularExpressions.Regex.Replace(result, @"\b[сС] (?=[Вв]тор)",
                             m => char.IsUpper(m.Value[0]) ? "Со " : "со ");
 
-                        if (result.Contains("  "))
-                        {
-                            while (result.Contains("  ")) result = result.Replace("  ", " ");
-                        }
+
 
                         if (result.Contains("{{case:"))
                         {
@@ -13519,7 +13668,7 @@ namespace RussianLocalization
             if (!string.IsNullOrEmpty(text) && staticDictionary.TryGetValue(text, out exactMarkupWhole)
                 && !string.IsNullOrEmpty(exactMarkupWhole) && ContainsCyrillic(exactMarkupWhole))
             {
-                string exactResult = PolishObservedProse(text, exactMarkupWhole);
+                string exactResult = StripEmptyColorBlocks(PolishObservedProse(text, exactMarkupWhole));
                 if (finalCacheKey != null && exactResult != null && finalTranslateMarkupCache.Count < FinalCacheMaxEntries)
                     finalTranslateMarkupCache[finalCacheKey] = exactResult;
                 return exactResult;
@@ -14248,7 +14397,7 @@ namespace RussianLocalization
 
 
 
-            return result.ToString();
+            return StripEmptyColorBlocks(result.ToString());
 
 
 
@@ -14999,6 +15148,7 @@ namespace RussianLocalization
             translated = PreserveOuterWhitespace(originalInput, translated);
             translated = PreserveLeadingHotkey(originalInput, translated);
             translated = PreserveHotkeyTokens(originalInput, translated);
+            translated = StripEmptyColorBlocks(translated);
             LogAllGameplayText(text, translated, "TranslateText");
 
             if (finalCacheKey != null && translated != null && finalTextCache.Count < FinalCacheMaxEntries)
@@ -18243,7 +18393,7 @@ namespace RussianLocalization
 
         private static readonly System.Text.RegularExpressions.Regex EmptyColorBlockRegex =
 
-            new System.Text.RegularExpressions.Regex(@"<color=[^>]+>[ \t]*</color>", System.Text.RegularExpressions.RegexOptions.Compiled);
+            new System.Text.RegularExpressions.Regex(@"<color=[^>]+></color>", System.Text.RegularExpressions.RegexOptions.Compiled);
 
 
 
@@ -18267,7 +18417,7 @@ namespace RussianLocalization
 
         private static readonly System.Text.RegularExpressions.Regex DoubleCloseColorRegex =
 
-            new System.Text.RegularExpressions.Regex(@"(?:</color>[ \t]*){2,}", System.Text.RegularExpressions.RegexOptions.Compiled);
+            new System.Text.RegularExpressions.Regex(@"(?:</color>){2,}", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         // Висящий открывающий тег в самом конце строки: <color=X> (без </color> в конце).
 
@@ -18931,9 +19081,7 @@ namespace RussianLocalization
                 return tokens[idx];
             });
 
-            // 7. Чистим пробелы вокруг тегов
-            result = System.Text.RegularExpressions.Regex.Replace(result, @"[ \t]+</color>(?!<color=)", "</color>");
-            result = System.Text.RegularExpressions.Regex.Replace(result, @"<color=[^>]+>[ \t]+", m => m.Value.TrimEnd() + " ");
+            // 7. Пробелы внутри цветовых блоков не трогаем: это отступы и выравнивание UI.
 
             // 8. Пробел после метки клавиши/опции "[x]" перед цветным текстом
             result = System.Text.RegularExpressions.Regex.Replace(result, @"(\]</color>)(<color=[^>]+>)(?=[A-Za-zА-Яа-яЁё])", "$1 $2");
@@ -22145,6 +22293,37 @@ namespace RussianLocalization
             });
         }
 
+        /// <summary>
+        /// Проверяет, что перевод страницы книги действительно русский, но допускает
+        /// небольшую долю латиницы (имена, аббревиатуры вроде YK, 1800P). Раньше
+        /// требование «ни одной латинской буквы» отбрасывало корректный перевод
+        /// цветной страницы, и она уходила в поабзацный fallback с грязными
+        /// построчными записями старого словаря (ломался цвет и текст).
+        /// </summary>
+        private static bool BookTranslationLooksComplete(string original, string translated)
+        {
+            if (string.IsNullOrEmpty(translated) || string.Equals(translated, original, StringComparison.Ordinal)) return false;
+            int cyr = 0, lat = 0;
+            for (int i = 0; i < translated.Length; i++)
+            {
+                char c = translated[i];
+                if (c == '<')
+                {
+                    int gt = translated.IndexOf('>', i + 1);
+                    if (gt > i) { i = gt; continue; }
+                }
+                if (c == '{' && i + 1 < translated.Length && translated[i + 1] == '{')
+                {
+                    int close = translated.IndexOf("}}", i + 2, StringComparison.Ordinal);
+                    if (close > i) { i = close + 1; continue; }
+                }
+                if ((c >= 'А' && c <= 'я') || c == 'Ё' || c == 'ё') cyr++;
+                else if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) lat++;
+            }
+            if (cyr < 6) return false;
+            return lat * 3 <= cyr;
+        }
+
         public static void BookPage_Constructor_Prefix(ref string Title, ref string Data)
         {
             try
@@ -22188,7 +22367,11 @@ namespace RussianLocalization
                 // 1. Точный ключ без разметки: игра может отдать страницу с &C-кодами,
                 //    а словарь хранит её с {{C|...}} — точный поиск такие страницы не находит.
                 string plainPage;
-                if (TryTranslateMarkupless(Data, out plainPage))
+                // Для страниц с <color>-разметкой не используем markupless-индекс:
+                // он может подобрать старую «грязную» запись без цветовых тегов/с битыми
+                // тегами. Translate() ниже находит точный цветной ключ страницы.
+                if (Data.IndexOf("<color=", StringComparison.Ordinal) < 0
+                    && TryTranslateMarkupless(Data, out plainPage))
                 {
                     Data = plainPage;
                     return;
@@ -22198,9 +22381,7 @@ namespace RussianLocalization
                 string whole = Translate(Data);
                 if (!string.IsNullOrEmpty(whole) && whole != Data)
                 {
-                    bool whCyr, whEng;
-                    ScanAlpha(whole, out whCyr, out whEng);
-                    if (whCyr && !whEng)
+                    if (BookTranslationLooksComplete(Data, whole))
                     {
                         Data = whole;
                         return;
@@ -22306,7 +22487,10 @@ namespace RussianLocalization
                 // 1. Точный ключ без разметки: книга может прийти с &C-кодами,
                 //    а словарь хранит её с {{C|...}} — точный поиск не совпадёт.
                 string plainText;
-                if (TryTranslateMarkupless(Text, out plainText))
+                // См. BookPage_Constructor_Prefix: цветные страницы переводим точным
+                // ключом через Translate(), чтобы не потерять цветные заголовки.
+                if (Text.IndexOf("<color=", StringComparison.Ordinal) < 0
+                    && TryTranslateMarkupless(Text, out plainText))
                 {
                     Text = plainText;
                     return;
@@ -22319,18 +22503,10 @@ namespace RussianLocalization
 
                 {
 
-                    bool whCyr, whEng;
-
-                    ScanAlpha(whole, out whCyr, out whEng);
-
-                    if (whCyr && !whEng)
-
+                    if (BookTranslationLooksComplete(Text, whole))
                     {
-
                         Text = whole;
-
                         return;
-
                     }
 
                 }
@@ -24172,6 +24348,14 @@ namespace RussianLocalization
                     ClearUtsTranslation(__instance);
                     return;
                 }
+                // В окне книги многострочный текст — это уже готовая страница BookPage,
+                // нарезанная и переведённая в BookUI.AutoformatPages/BookPage. Повторный
+                // перевод и обрезка здесь давали «франкенштейн» и обрезанные строки.
+                if (IsBookViewActive() && (text.IndexOf('\n') >= 0 || hasCyr))
+                {
+                    ClearUtsTranslation(__instance);
+                    return;
+                }
 
 
 
@@ -24261,10 +24445,8 @@ namespace RussianLocalization
                     text = tr;
                 }
 
-                if (IsBookViewActive() && NeedsBookLineWrap(text, 74))
-                {
-                    text = SafeClipText(text, 72, true);
-                }
+                // Страницы книги уже нарезаны в BookUI.AutoformatPages под ширину страницы.
+                // Старая повторная обрезка SafeClipText(72) резала готовые строки и цвета.
 
                 if (translated)
                     RememberUtsTranslation(__instance, originalForSkin, text);
@@ -24355,6 +24537,102 @@ namespace RussianLocalization
             {
                 UtsSavedTranslation saved;
                 if (!_utsSavedTranslation.TryGetValue(instance, out saved) || saved == null) return false;
+                if (!string.Equals(saved.Translated, current, StringComparison.Ordinal)) return false;
+                original = saved.Original;
+                return !string.IsNullOrEmpty(original);
+            }
+            catch { return false; }
+        }
+
+        // Пары «оригинал + перевод» для элементов UI Toolkit (TextElement): Modern UI
+        // (опции, навыки, журнал, квесты, торговля, крафт) не восстанавливался по F10.
+        internal static void RememberUITextTranslation(object element, string original, string translated)
+        {
+            if (element == null || string.IsNullOrEmpty(original) || string.IsNullOrEmpty(translated)) return;
+            try
+            {
+                _utsSavedTranslation.Remove(element);
+                _utsSavedTranslation.Add(element, new UtsSavedTranslation { Original = original, Translated = translated });
+            }
+            catch { }
+        }
+
+        internal static void ClearUITextTranslation(object element)
+        {
+            if (element == null) return;
+            try { _utsSavedTranslation.Remove(element); } catch { }
+        }
+
+        internal static bool IsSavedUITextTranslation(object element, string current)
+        {
+            if (element == null || string.IsNullOrEmpty(current)) return false;
+            try
+            {
+                UtsSavedTranslation saved;
+                return _utsSavedTranslation.TryGetValue(element, out saved) && saved != null
+                    && string.Equals(saved.Translated, current, StringComparison.Ordinal);
+            }
+            catch { return false; }
+        }
+
+        internal static bool TryGetUITextOriginalForCurrent(object element, string current, out string original)
+        {
+            original = null;
+            if (element == null || string.IsNullOrEmpty(current)) return false;
+            try
+            {
+                UtsSavedTranslation saved;
+                if (!_utsSavedTranslation.TryGetValue(element, out saved) || saved == null) return false;
+                if (!string.Equals(saved.Translated, current, StringComparison.Ordinal)) return false;
+                original = saved.Original;
+                return !string.IsNullOrEmpty(original);
+            }
+            catch { return false; }
+        }
+
+        // Пары «оригинал + перевод» для tooltip'ов UI Toolkit: их переводит
+        // VisualElement_ExecuteDefaultAction_Postfix, и без сохранённой пары
+        // подсказки оставались русскими после F10.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, UtsSavedTranslation> _utsSavedTooltipTranslation =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<object, UtsSavedTranslation>();
+
+        internal static void RememberUITooltipTranslation(object element, string original, string translated)
+        {
+            if (element == null || string.IsNullOrEmpty(original) || string.IsNullOrEmpty(translated)) return;
+            try
+            {
+                _utsSavedTooltipTranslation.Remove(element);
+                _utsSavedTooltipTranslation.Add(element, new UtsSavedTranslation { Original = original, Translated = translated });
+            }
+            catch { }
+        }
+
+        internal static void ClearUITooltipTranslation(object element)
+        {
+            if (element == null) return;
+            try { _utsSavedTooltipTranslation.Remove(element); } catch { }
+        }
+
+        internal static bool IsSavedUITooltipTranslation(object element, string current)
+        {
+            if (element == null || string.IsNullOrEmpty(current)) return false;
+            try
+            {
+                UtsSavedTranslation saved;
+                return _utsSavedTooltipTranslation.TryGetValue(element, out saved) && saved != null
+                    && string.Equals(saved.Translated, current, StringComparison.Ordinal);
+            }
+            catch { return false; }
+        }
+
+        internal static bool TryGetUITooltipOriginalForCurrent(object element, string current, out string original)
+        {
+            original = null;
+            if (element == null || string.IsNullOrEmpty(current)) return false;
+            try
+            {
+                UtsSavedTranslation saved;
+                if (!_utsSavedTooltipTranslation.TryGetValue(element, out saved) || saved == null) return false;
                 if (!string.Equals(saved.Translated, current, StringComparison.Ordinal)) return false;
                 original = saved.Original;
                 return !string.IsNullOrEmpty(original);
@@ -24464,6 +24742,12 @@ namespace RussianLocalization
                 string cur = _utsTextField.GetValue(__instance) as string;
 
                 if (string.IsNullOrEmpty(cur))
+                {
+                    ClearUtsTranslation(__instance);
+                    _utsLastApplied.Remove(__instance);
+                    return;
+                }
+                if (IsBookViewActive() && (cur.IndexOf('\n') >= 0 || ContainsCyrillic(cur)))
                 {
                     ClearUtsTranslation(__instance);
                     _utsLastApplied.Remove(__instance);
@@ -24704,6 +24988,7 @@ namespace RussianLocalization
             {
                 _uiLastText.Clear();
                 _tmpLastText.Clear();
+                try { if (TranslationEngine.IsEnabled) TranslationEngine.RetranslateVisibleUITextSkins(); } catch { }
                 if (_instance != null)
                 {
                     _instance._fullScanDone = false;
@@ -24852,10 +25137,9 @@ namespace RussianLocalization
                 // Полный разовый проход по TMP_Text при старте; UIElements ловим ниже по таймеру.
 
                 if (!_fullScanDone)
-
                 {
-
                     try { ScanAllTMPText(); } catch { }
+                    try { if (TranslationEngine.IsEnabled) TranslationEngine.RetranslateVisibleUITextSkins(); } catch { }
 
                     _fullScanDone = true;
 
@@ -24948,6 +25232,15 @@ namespace RussianLocalization
                 foreach (var t in all)
                 {
                     if (t == null) continue;
+                    // TMP внутри UITextSkin нельзя менять напрямую: иначе TMP и skin.text
+                    // расходятся, и F10 перестаёт возвращать оригинал (торговля, имена, вес).
+                    bool ownedBySkin = false;
+                    try { ownedBySkin = t.GetComponent<XRL.UI.UITextSkin>() != null; } catch { }
+                    if (ownedBySkin)
+                    {
+                        ForgetTmpOriginal(t);
+                        continue;
+                    }
                     int id;
                     try { id = t.GetInstanceID(); }
                     catch { continue; }
@@ -25227,33 +25520,19 @@ namespace RussianLocalization
 
 
             private static void WalkVisualTree(object element, int depth)
-
             {
-
                 if (element == null || _cachedTextElementType == null) return;
-
                 if (depth >= MaxWalkDepth) return;
 
-
-
                 if (_cachedTextElementType.IsInstanceOfType(element))
-
                 {
-
                     if (_textPropInfo == null)
-
                     {
-
                         _textPropInfo = _cachedTextElementType.GetProperty("text",
-
                             System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-
                     }
-
                     if (_textPropInfo != null && _textPropInfo.CanRead && _textPropInfo.CanWrite)
-
                     {
-
                         try
                         {
                             string cur = _textPropInfo.GetValue(element) as string;
@@ -25265,6 +25544,10 @@ namespace RussianLocalization
                                 {
                                     // Текст элемента не изменился — мгновенный пропуск без повторного анализа
                                 }
+                                else if (TranslationEngine.IsSavedUITextTranslation(element, cur))
+                                {
+                                    _uiLastText[id] = cur;
+                                }
                                 else
                                 {
                                     if (HasEnglish(cur))
@@ -25272,17 +25555,20 @@ namespace RussianLocalization
                                         string translated = TranslationEngine.TranslateMarkup(cur);
                                         if (!string.IsNullOrEmpty(translated) && translated != cur)
                                         {
+                                            TranslationEngine.RememberUITextTranslation(element, cur, translated);
                                             _textPropInfo.SetValue(element, translated);
                                             _uiLastText[id] = translated;
                                             _diagTranslatedCount++;
                                         }
                                         else
                                         {
+                                            TranslationEngine.ClearUITextTranslation(element);
                                             _uiLastText[id] = cur;
                                         }
                                     }
                                     else
                                     {
+                                        TranslationEngine.ClearUITextTranslation(element);
                                         _uiLastText[id] = cur;
                                     }
 
@@ -25294,54 +25580,186 @@ namespace RussianLocalization
                             }
                         }
                         catch { }
-
                     }
-
                 }
-
-
 
                 // children объявлено на VisualElement — PropertyInfo один и тот же для всех узлов,
-
                 // поэтому резолвим один раз и переиспользуем (без рефлексии на каждом узле — это и был
-
                 // главный источник просадки FPS).
-
                 if (_childrenPropInfo == null)
-
                 {
-
                     _childrenPropInfo = element.GetType().GetProperty("children",
-
                         System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-
                 }
-
                 if (_childrenPropInfo == null) return;
 
-
-
                 System.Collections.IEnumerable children;
-
                 try { children = _childrenPropInfo.GetValue(element) as System.Collections.IEnumerable; }
-
                 catch { return; }
-
                 if (children == null) return;
 
-
-
                 foreach (var child in children)
-
                 {
-
                     WalkVisualTree(child, depth + 1);
-
                 }
-
             }
 
+            private static void RestoreVisualTree(object element, int depth)
+            {
+                if (element == null || _cachedTextElementType == null || depth >= MaxWalkDepth) return;
+                if (_cachedTextElementType.IsInstanceOfType(element))
+                {
+                    if (_textPropInfo == null)
+                    {
+                        _textPropInfo = _cachedTextElementType.GetProperty("text",
+                            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                    }
+                    if (_textPropInfo != null && _textPropInfo.CanRead && _textPropInfo.CanWrite)
+                    {
+                        try
+                        {
+                            string cur = _textPropInfo.GetValue(element) as string;
+                            string orig;
+                            if (!string.IsNullOrEmpty(cur)
+                                && TranslationEngine.TryGetUITextOriginalForCurrent(element, cur, out orig)
+                                && !string.IsNullOrEmpty(orig))
+                            {
+                                _textPropInfo.SetValue(element, orig);
+                            }
+                            TranslationEngine.ClearUITextTranslation(element);
+                        }
+                        catch { }
+                    }
+                }
+                try
+                {
+                    var tooltipProp = element.GetType().GetProperty("tooltip",
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                    if (tooltipProp != null && tooltipProp.CanWrite && tooltipProp.PropertyType == typeof(string))
+                    {
+                        string curTip = tooltipProp.GetValue(element, null) as string;
+                        string origTip;
+                        if (!string.IsNullOrEmpty(curTip)
+                            && TranslationEngine.TryGetUITooltipOriginalForCurrent(element, curTip, out origTip)
+                            && !string.IsNullOrEmpty(origTip))
+                        {
+                            tooltipProp.SetValue(element, origTip, null);
+                        }
+                        TranslationEngine.ClearUITooltipTranslation(element);
+                    }
+                }
+                catch { }
+                if (_childrenPropInfo == null)
+                {
+                    _childrenPropInfo = element.GetType().GetProperty("children",
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                }
+                if (_childrenPropInfo == null) return;
+                System.Collections.IEnumerable children;
+                try { children = _childrenPropInfo.GetValue(element) as System.Collections.IEnumerable; }
+                catch { return; }
+                if (children == null) return;
+                foreach (var child in children)
+                {
+                    RestoreVisualTree(child, depth + 1);
+                }
+            }
 
+            internal static void RestoreAllUIToolkit()
+            {
+                try { ResolveUITypes(); } catch { }
+                if (!_typesResolved) return;
+                int panelCount = 0;
+                try
+                {
+                    if (!_uiUtilityResolved)
+                    {
+                        _uiUtilityResolved = true;
+                        try
+                        {
+                            foreach (var ass in System.AppDomain.CurrentDomain.GetAssemblies())
+                            {
+                                _uiUtilityType = ass.GetType("UnityEngine.UIElements.UIElementsUtility");
+                                if (_uiUtilityType != null) break;
+                            }
+                            if (_uiUtilityType != null)
+                            {
+                                _uiUtilityCacheField = _uiUtilityType.GetField("s_UIElementsCache", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                                _uiUtilityListField = _uiUtilityType.GetField("s_PanelsIterationList", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                            }
+                        }
+                        catch { }
+                    }
+                    if (_uiUtilityType != null)
+                    {
+                        if (_uiUtilityCacheField != null)
+                        {
+                            var dict = _uiUtilityCacheField.GetValue(null) as System.Collections.IDictionary;
+                            if (dict != null)
+                            {
+                                foreach (var panel in dict.Values)
+                                {
+                                    if (panel == null) continue;
+                                    var visualTreeProp = GetPanelVisualTreeProperty(panel);
+                                    if (visualTreeProp == null) continue;
+                                    var root = visualTreeProp.GetValue(panel);
+                                    if (root == null) continue;
+                                    RestoreVisualTree(root, 0);
+                                    panelCount++;
+                                }
+                            }
+                        }
+                        if (panelCount == 0 && _uiUtilityListField != null)
+                        {
+                            var list = _uiUtilityListField.GetValue(null) as System.Collections.IList;
+                            if (list != null)
+                            {
+                                foreach (var panel in list)
+                                {
+                                    if (panel == null) continue;
+                                    var visualTreeProp = GetPanelVisualTreeProperty(panel);
+                                    if (visualTreeProp == null) continue;
+                                    var root = visualTreeProp.GetValue(panel);
+                                    if (root == null) continue;
+                                    RestoreVisualTree(root, 0);
+                                    panelCount++;
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+                if (panelCount == 0 && _rootProp != null && _cachedUIDocumentType != null)
+                {
+                    try
+                    {
+                        UnityEngine.Object[] docs = null;
+                        if (_findDocumentMethod != null)
+                        {
+                            try { docs = _findDocumentMethod.Invoke(null, EmptyArgs) as UnityEngine.Object[]; }
+                            catch { docs = null; }
+                        }
+                        if (docs == null || docs.Length == 0)
+                        {
+                            try { docs = UnityEngine.Object.FindObjectsOfType(_cachedUIDocumentType); }
+                            catch { docs = null; }
+                        }
+                        if (docs != null)
+                        {
+                            foreach (var doc in docs)
+                            {
+                                if (doc == null) continue;
+                                object root;
+                                try { root = _rootProp.GetValue(doc); }
+                                catch { continue; }
+                                if (root != null) RestoreVisualTree(root, 0);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+                _uiLastText.Clear();
+            }
 
             private static bool HasEnglish(string s)
             {
@@ -25944,35 +26362,9 @@ namespace RussianLocalization
 
 
 
-            // Оптимизация: для длинных текстов пословное распределение цветов слишком дорого.
-
-            // Если доминирующий цвет покрывает большинство символов, оборачиваем весь текст в него.
-
-            if (dominantColor != null && translatedText.Length > 1500 && maxCount >= colors.Count * 0.80)
-
-            {
-
-                return "<color=" + dominantColor + ">" + translatedText + "</color>";
-
-            }
-
-
-
-            // Если один цвет >= 95% — красим весь текст одним цветом.
-
-            // 95% достаточно: для "You hit (x3) for 7 damage" — серый ~65%, и слово "hit"
-
-            // не разорвётся. Для 80% слишком много паттернов с 2 цветами ломаются.
-
-            if (dominantColor != null && maxCount >= colors.Count * 0.95)
-
-            {
-
-                return "<color=" + dominantColor + ">" + translatedText + "</color>";
-
-            }
-
-
+            // Раньше здесь были «быстрые» ветки, которые для длинных текстов (книги,
+            // справка, описания) заливали весь текст доминирующим цветом и теряли
+            // цветные заголовки и отдельные цветные символы. Теперь цвета сохраняются всегда.
 
             // Сегментное распределение: разбиваем переведённый текст на слова
 
@@ -26066,121 +26458,60 @@ namespace RussianLocalization
 
 
 
-            // Пропорциональное сегментное распределение
-
-            // Каждому слову (или пробелу) назначаем цвет сегмента оригинала,
-
-            // соответствующий его пропорциональной позиции
-
+            // Пропорциональное сегментное распределение.
+            // Идём указателем по сегментам: O(слов + сегментов), без квадратичного прохода.
             int totalOrigChars = 0;
-
-            foreach (var seg in segments) totalOrigChars += seg.Value;
-
-
+            var segmentEnds = new int[segments.Count];
+            for (int si = 0; si < segments.Count; si++)
+            {
+                totalOrigChars += segments[si].Value;
+                segmentEnds[si] = totalOrigChars;
+            }
 
             StringBuilder sb = new StringBuilder(translatedText.Length * 2);
-
             string activeColor = null;
-
             int charOffset = 0;
-
-
+            int segPtr = 0;
 
             foreach (string word in words)
-
             {
-
                 if (string.IsNullOrEmpty(word)) continue;
 
-
-
                 bool isWhitespace = word.Trim().Length == 0;
-
                 int wordStart = charOffset;
+                string wordColor = activeColor;
 
-                int wordEnd = charOffset + word.Length - 1;
-
-
-
-                // Определяем доминантный цвет для этого слова
-
-                // Берём середину слова и смотрим какой сегмент туда попадает
-
-                int midPos = wordStart + word.Length / 2;
-
-                float ratio = (float)midPos / translatedText.Length;
-
-                int origPos = (int)(ratio * totalOrigChars);
-
-
-
-                // Находим сегмент для этой позиции
-
-                string wordColor = segments[segments.Count - 1].Key; // default = последний сегмент
-
-                int accum = 0;
-
-                foreach (var seg in segments)
-
+                if (!isWhitespace)
                 {
-
-                    accum += seg.Value;
-
-                    if (origPos < accum)
-
-                    {
-
-                        wordColor = seg.Key;
-
-                        break;
-
-                    }
-
+                    int midPos = wordStart + word.Length / 2;
+                    int origPos = translatedText.Length > 0 && totalOrigChars > 0
+                        ? (int)((long)midPos * totalOrigChars / translatedText.Length)
+                        : 0;
+                    while (segPtr < segments.Count - 1 && origPos >= segmentEnds[segPtr]) segPtr++;
+                    wordColor = segments[segPtr].Key;
                 }
-
-
-
-                // Пробелам даём цвет предыдущего слова или доминантный
-
-                if (isWhitespace && activeColor != null)
-
+                else if (activeColor != null)
                 {
-
                     wordColor = activeColor;
-
                 }
-
-
-
-                // Если слово — это скобочный хоткей [X], красим хоткей цветом из сегмента
-
-                // Предотвращает "[Esc]" → "Esc" (теряет скобки)
+                else if (segments.Count > 0)
+                {
+                    wordColor = segments[0].Key;
+                }
 
                 if (wordColor != activeColor)
-
                 {
-
                     if (activeColor != null) sb.Append("</color>");
-
                     if (wordColor != null) sb.Append("<color=" + wordColor + ">");
-
                     activeColor = wordColor;
-
                 }
-
                 sb.Append(word);
-
                 charOffset += word.Length;
-
             }
-
-
 
             if (activeColor != null) sb.Append("</color>");
-
             return sb.ToString();
-
-            }
+        }
 
             public static string TranslateTextStrict(string text)
             {
@@ -26196,8 +26527,8 @@ namespace RussianLocalization
             string canyon = Patches.CanyonTravelText.Repair(text);
             if (!string.Equals(canyon, text, StringComparison.Ordinal)) return canyon;
             if (TranslationEngine.IsEnabled && TryTranslateFixedUiText(text, out string warning)) return warning;
-            if (Base213DisplayText.TryGet(text, out string base213Text)) return ResolveCommandKeyPlaceholders(base213Text);
-            if (DiasporaOptionalText.TryGet(text, out string dlcText)) return ResolveCommandKeyPlaceholders(dlcText);
+            if (Base213DisplayText.TryGet(text, out string base213Text)) return StripEmptyColorBlocks(ResolveCommandKeyPlaceholders(base213Text));
+            if (DiasporaOptionalText.TryGet(text, out string dlcText)) return StripEmptyColorBlocks(ResolveCommandKeyPlaceholders(dlcText));
             if (IsEnabled && LiquidQuantityDisplay.TryTranslate(text, out string measuredLiquid))
             {
                 LogAllGameplayText(text, measuredLiquid, "TranslateTextStrict");
@@ -26220,6 +26551,7 @@ namespace RussianLocalization
                 translated = PreserveOuterWhitespace(originalInput, translated);
                 translated = PreserveLeadingHotkey(originalInput, translated);
                 translated = PreserveHotkeyTokens(originalInput, translated);
+                translated = StripEmptyColorBlocks(translated);
                 TranslationEngine.LogAllGameplayText(text, translated, "TranslateTextStrict");
 
                 string finalStrict = ResolveCommandKeyPlaceholders(translated);
@@ -26289,7 +26621,7 @@ namespace RussianLocalization
                 string fullStrictExact;
                 if (staticDictionary.TryGetValue(fullStrictTrimmed, out fullStrictExact) && !string.IsNullOrEmpty(fullStrictExact))
                 {
-                    fullStrictExact = MorphologyService.ApplyMorphMarkers(fullStrictExact);
+                    fullStrictExact = StripEmptyColorBlocks(MorphologyService.ApplyMorphMarkers(fullStrictExact));
                     int fullLead = text.IndexOf(fullStrictTrimmed, StringComparison.Ordinal);
                     if (fullLead >= 0)
                         return text.Substring(0, fullLead) + fullStrictExact + text.Substring(fullLead + fullStrictTrimmed.Length);
@@ -27560,19 +27892,33 @@ namespace RussianLocalization
     [HarmonyPatch(typeof(UnityEngine.UI.Text), "text", MethodType.Setter)]
     public static class UnityUIText_Patch
     {
-        public static void Prefix(ref string value)
+        public static void Prefix(UnityEngine.UI.Text __instance, ref string value)
         {
-            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled)
+            if (!TranslationEngine.Initialized) return;
+            if (__instance != null && TranslationEngine.IsSavedUITextTranslation(__instance, value)) return;
+            if (!TranslationEngine.IsEnabled || string.IsNullOrEmpty(value))
             {
-                if (!UITextReentrancyGuard.TryEnter()) return;
-                try
+                TranslationEngine.ClearUITextTranslation(__instance);
+                return;
+            }
+            if (!UITextReentrancyGuard.TryEnter()) return;
+            try
+            {
+                string original = value;
+                string translated = TranslationEngine.Translate(value);
+                if (!string.IsNullOrEmpty(translated) && !string.Equals(translated, original, StringComparison.Ordinal))
                 {
-                    value = TranslationEngine.Translate(value);
+                    value = translated;
+                    TranslationEngine.RememberUITextTranslation(__instance, original, translated);
                 }
-                finally
+                else
                 {
-                    UITextReentrancyGuard.Exit();
+                    TranslationEngine.ClearUITextTranslation(__instance);
                 }
+            }
+            finally
+            {
+                UITextReentrancyGuard.Exit();
             }
         }
     }
@@ -28561,117 +28907,64 @@ namespace RussianLocalization
 
 // методе и выбросит "Parameter 'value' not found in method" — именно это было в логе.)
 
-        public static void INotifyValueChanged_SetValueWithoutNotify_Prefix(ref string newValue)
-
-
-
+        public static void INotifyValueChanged_SetValueWithoutNotify_Prefix(object __instance, ref string newValue)
         {
-
-
-
-            if (!TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
-
-
-
-            if (string.IsNullOrEmpty(newValue)) return;
-
-
+            if (!TranslationEngine.Initialized) return;
+            if (__instance != null && TranslationEngine.IsSavedUITextTranslation(__instance, newValue)) return;
+            if (!TranslationEngine.IsEnabled || string.IsNullOrEmpty(newValue))
+            {
+                TranslationEngine.ClearUITextTranslation(__instance);
+                return;
+            }
 
             // Пропускаем уже переведённые строки (содержат кириллицу) — экономим CPU.
-
             bool alreadyCyr = false;
-
-
-
             for (int i = 0; i < newValue.Length; i++)
-
-
-
             {
-
-
-
                 char c = newValue[i];
-
-
-
                 if ((c >= 'Ѐ' && c <= 'ӿ') || c == 'ё' || c == 'Ё') { alreadyCyr = true; break; }
-
-
-
             }
-
-
-
-            if (alreadyCyr) return;
-
-
-
-
-
-
+            if (alreadyCyr)
+            {
+                TranslationEngine.ClearUITextTranslation(__instance);
+                return;
+            }
 
             // Переводим через markup-aware путь (Modern UI часто оборачивает текст в <color=…>).
-
+            string original = newValue;
             string translated = TranslationEngine.TranslateMarkup(newValue);
-
-
-
-            if (!string.IsNullOrEmpty(translated) && translated != newValue)
-
-
-
+            if (!string.IsNullOrEmpty(translated) && translated != original)
             {
-
-
-
                 newValue = translated;
-
-
-
+                TranslationEngine.RememberUITextTranslation(__instance, original, translated);
             }
-
-
-
-        }
-
-
-
-
-
-
-
-        public static void TextElement_Prefix(ref string value)
-
-
-
-        {
-
-
-
-            if (TranslationEngine.Initialized && TranslationEngine.IsEnabled)
-
-
-
+            else
             {
-
-
-
-                value = TranslationEngine.Translate(value);
-
-
-
+                TranslationEngine.ClearUITextTranslation(__instance);
             }
-
-
-
         }
 
-
-
-
-
-
+        public static void TextElement_Prefix(object __instance, ref string value)
+        {
+            if (!TranslationEngine.Initialized) return;
+            if (__instance != null && TranslationEngine.IsSavedUITextTranslation(__instance, value)) return;
+            if (!TranslationEngine.IsEnabled || string.IsNullOrEmpty(value))
+            {
+                TranslationEngine.ClearUITextTranslation(__instance);
+                return;
+            }
+            string original = value;
+            string translated = TranslationEngine.Translate(value);
+            if (!string.IsNullOrEmpty(translated) && translated != original)
+            {
+                value = translated;
+                TranslationEngine.RememberUITextTranslation(__instance, original, translated);
+            }
+            else
+            {
+                TranslationEngine.ClearUITextTranslation(__instance);
+            }
+        }
 
         // 2026-07-05: TranslateVisualTree(root) отключён насовсем. Это рекурсивный обход
 
@@ -28718,164 +29011,47 @@ namespace RussianLocalization
 
 
         public static void VisualElement_ExecuteDefaultAction_Postfix(object __instance, object evt)
-
-
-
         {
-
-
-
-            if (__instance == null || evt == null || !TranslationEngine.Initialized) return;
-
-
-
+            if (__instance == null || evt == null || !TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
             try
-
-
-
             {
-
-
-
                 System.Type type = __instance.GetType();
-
-
-
                 var textProp = type.GetProperty("text", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-
-
-
                 if (textProp != null && textProp.CanWrite && textProp.PropertyType == typeof(string))
-
-
-
                 {
-
-
-
                     string currentText = (string)textProp.GetValue(__instance, null);
-
-
-
-                    if (!string.IsNullOrEmpty(currentText))
-
-
-
+                    if (!string.IsNullOrEmpty(currentText)
+                        && !TranslationEngine.IsSavedUITextTranslation(__instance, currentText))
                     {
-
-
-
                         string translated = TranslationEngine.Translate(currentText);
-
-
-
                         if (translated != currentText)
-
-
-
                         {
-
-
-
+                            TranslationEngine.RememberUITextTranslation(__instance, currentText, translated);
                             textProp.SetValue(__instance, translated, null);
-
-
-
                         }
-
-
-
                     }
-
-
-
                 }
-
-
-
-
-
-
-
                 var tooltipProp = type.GetProperty("tooltip", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-
-
-
                 if (tooltipProp != null && tooltipProp.CanWrite && tooltipProp.PropertyType == typeof(string))
-
-
-
                 {
-
-
-
                     string currentTooltip = (string)tooltipProp.GetValue(__instance, null);
-
-
-
-                    if (!string.IsNullOrEmpty(currentTooltip))
-
-
-
+                    if (!string.IsNullOrEmpty(currentTooltip)
+                        && !TranslationEngine.IsSavedUITooltipTranslation(__instance, currentTooltip))
                     {
-
-
-
                         string translated = TranslationEngine.Translate(currentTooltip);
-
-
-
                         if (translated != currentTooltip)
-
-
-
                         {
-
-
-
+                            TranslationEngine.RememberUITooltipTranslation(__instance, currentTooltip, translated);
                             tooltipProp.SetValue(__instance, translated, null);
-
-
-
                         }
-
-
-
                     }
-
-
-
                 }
-
-
-
             }
-
-
-
             catch (Exception ex)
-
-
-
             {
-
-
-
                 UnityEngine.Debug.LogError("[RussianLocalization] VisualElement_ExecuteDefaultAction_Postfix error: " + ex.ToString());
-
-
-
             }
-
-
-
         }
-
-
-
-
-
-
 
         public static void TranslateVisualTree(object element)
 
@@ -29946,8 +30122,9 @@ namespace RussianLocalization
                 if (__instance is XRL.World.Conversations.Choice choice)
                 {
                     // Фиксируем _Hash по английскому тексту до его замены на русский.
-                    ulong vanillaHash = choice.Hash;
-                    if (vanillaHash == 0) { }
+                    // Также запоминаем хеш в таблице по ключу (корень, ID): даже если
+                    // игра пересчитает Hash уже по русскому Text, Visited найдёт английский.
+                    ConversationTranslation.RememberChoiceHashes(choice);
                 }
                 ConversationTranslation.TranslateElement(__instance);
             }
@@ -29964,13 +30141,75 @@ namespace RussianLocalization
         public static void Postfix(XRL.World.Conversations.Choice __instance, ref bool __result)
         {
             if (__result || __instance == null || !TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
-            try { __result = ConversationTranslation.IsLegacyVisited(__instance); }
+            try { __result = ConversationTranslation.IsLegacyVisited(__instance) || ConversationTranslation.IsRememberedVisited(__instance); }
             catch { }
         }
     }
 
     internal static class ConversationTranslation
     {
+        private static readonly System.Collections.Generic.Dictionary<ulong, ulong> _rememberedChoiceHashes =
+            new System.Collections.Generic.Dictionary<ulong, ulong>();
+
+        private static ulong GetChoiceKey(XRL.World.Conversations.Choice choice)
+        {
+            XRL.World.Conversations.IConversationElement parent = choice.Parent;
+            while (parent != null && parent.Parent != null) parent = parent.Parent;
+            string rootId = parent != null && parent.ID != null ? parent.ID : "[Unknown]";
+            ulong hash = Genkit.Hash.FNV1A64(rootId);
+            hash = Genkit.Hash.FNV1A64(choice.ID ?? string.Empty, hash);
+            return hash;
+        }
+
+        private static string GetChoiceHashText(XRL.World.Conversations.Choice choice)
+        {
+            string text = null;
+            var texts = choice.Texts;
+            if (texts != null && texts.Count > 0 && texts[0] != null) text = texts[0].Text;
+            if (text == null) text = choice.Text;
+            if (string.IsNullOrEmpty(text)) text = "[Empty]";
+            return text;
+        }
+
+        internal static void RememberChoiceHashes(XRL.World.Conversations.Choice choice)
+        {
+            if (choice == null) return;
+            try
+            {
+                ulong key = GetChoiceKey(choice);
+                ulong fromProp = choice.Hash; // кэшированный английский хеш, если он уже прочитан игрой
+                if (fromProp != 0)
+                {
+                    if (_rememberedChoiceHashes.Count > 20000) _rememberedChoiceHashes.Clear();
+                    _rememberedChoiceHashes[key] = fromProp;
+                }
+                ulong fromText = ComputeChoiceHash(choice, GetChoiceHashText(choice));
+                if (fromText != 0 && !_rememberedChoiceHashes.ContainsKey(key))
+                {
+                    if (_rememberedChoiceHashes.Count > 20000) _rememberedChoiceHashes.Clear();
+                    _rememberedChoiceHashes[key] = fromText;
+                }
+            }
+            catch { }
+        }
+
+        internal static bool IsRememberedVisited(XRL.World.Conversations.Choice choice)
+        {
+            if (choice == null) return false;
+            try
+            {
+                ulong remembered;
+                if (_rememberedChoiceHashes.TryGetValue(GetChoiceKey(choice), out remembered)
+                    && remembered != 0
+                    && XRL.World.Conversations.Choice.Hashes.Contains(remembered))
+                {
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
         internal static bool IsLegacyVisited(XRL.World.Conversations.Choice choice)
         {
             if (choice == null) return false;
