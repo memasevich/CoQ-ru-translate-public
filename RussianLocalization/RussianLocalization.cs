@@ -441,6 +441,12 @@ namespace RussianLocalization
                                     var titleProp = info.GetType().GetProperty("Title",
                                         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
                                     if (titleProp != null) title = titleProp.GetValue(info) as string;
+                                     if (title == null)
+                                     {
+                                         var titleField3 = info.GetType().GetField("Title",
+                                             BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                                         if (titleField3 != null) title = titleField3.GetValue(info) as string;
+                                     }
                                 }
                             }
                             if (title == null && bookObj != null)
@@ -8989,41 +8995,7 @@ namespace RussianLocalization
 
 
 
-                    // 3. Исправляем поврежденные теги цвета (результат DistributeColors)
-
-                    // Удаляем пустые блоки <color=...></color> (без пробелов)
-
-                    result = System.Text.RegularExpressions.Regex.Replace(result, @"<color=[^>]+></color>", "");
-
-                    // Схлопываем последовательные одинаковые открывающие цветовые теги
-
-                    result = System.Text.RegularExpressions.Regex.Replace(result, @"(<color=[^>]+>)(\1)+", "$1");
-
-                    // Схлопываем последовательные закрывающие теги
-
-                    result = System.Text.RegularExpressions.Regex.Replace(result, @"(</color>)(\1)+", "$1");
-
-                    
-
-                    // Схлопываем идущие подряд блоки одинакового цвета: <color=X>A</color> <color=X>B</color> -> <color=X>A B</color>
-
-                    string prevResult;
-
-                    do
-
-                    {
-
-                        prevResult = result;
-
-                        result = System.Text.RegularExpressions.Regex.Replace(result, @"(?<tag><color=(?<c>[^>]+)>)(?<content>(?:(?!</color>).)*?)</color>(?<sp>\s*)<color=\k<c>>", "${tag}${content}${sp}", System.Text.RegularExpressions.RegexOptions.Singleline);
-
-                    } while (result != prevResult);
-
-
-
-                    // Удаляем висящий закрывающий тег в самом начале
-
-                    if (result.StartsWith("</color>")) result = result.Substring(8);
+                    // Keep balanced nested and adjacent color tags intact; StripEmptyColorBlocks below removes only empty and surplus tags.
 
                 }
 
@@ -12172,7 +12144,7 @@ namespace RussianLocalization
                     if (v != null) return "Перевод: memasevich · версия " + v.Major + "." + v.Minor + "." + v.Build;
                 }
                 catch { }
-                return "Перевод: memasevich · версия 1.0.27";
+                return "Перевод: memasevich · версия 1.0.28";
             }
         }
 
@@ -18405,19 +18377,7 @@ namespace RussianLocalization
 
                 System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-        // Подряд идущие одинаковые открывающие теги: <color=X><color=X> -> <color=X>
-
-        // (?![ \t]*</color>) — не схлопываем, если после тега идёт закрывающий (это валидный пустой блок).
-
-        private static readonly System.Text.RegularExpressions.Regex DoubleOpenColorRegex =
-
-            new System.Text.RegularExpressions.Regex(@"<color=([^>]+)>(?![ \t]*</color>)(<color=\1>(?![ \t]*</color>))+", System.Text.RegularExpressions.RegexOptions.Compiled);
-
-        // Подряд идущие закрывающие теги: </color></color> -> </color>
-
-        private static readonly System.Text.RegularExpressions.Regex DoubleCloseColorRegex =
-
-            new System.Text.RegularExpressions.Regex(@"(?:</color>){2,}", System.Text.RegularExpressions.RegexOptions.Compiled);
+        // Balanced nested color tags are intentional; do not collapse adjacent opens or closes.
 
         // Висящий открывающий тег в самом конце строки: <color=X> (без </color> в конце).
 
@@ -18461,24 +18421,9 @@ namespace RussianLocalization
 
             text = MalformedCloseColorRegex.Replace(text, "</color>");
 
-            // 1. Удаляем блоки только с пробелами <color=X>   </color>
-
+            // Remove genuinely empty blocks; preserve whitespace-only and balanced nested color content.
             text = EmptyColorBlockRegex.Replace(text, "");
-
-            // 2. Схлопываем 2+ подряд идущих одинаковых открывающих тегов.
-
-            //    НЕ схлопываем разные цвета, чтобы не сломать валидные переходы.
-
-            //    НЕ схлопываем если после тега идёт </color> (валидный пустой блок).
-
-            text = DoubleOpenColorRegex.Replace(text, "<color=$1>");
-
-            // 3. Схлопываем подряд идущие </color>
-
-            text = DoubleCloseColorRegex.Replace(text, "</color>");
-
-            // 4. Удаляем висящий открывающий тег в самом конце строки (без пары).
-
+            // Remove a trailing orphan opening tag with no visible payload.
             text = TrailingOpenColorRegex.Replace(text, "");
 
             // 5. Удаляем ЛИШНИЕ закрывающие теги (их больше, чем открывающих).
@@ -22315,6 +22260,15 @@ namespace RussianLocalization
                 if (c == '{' && i + 1 < translated.Length && translated[i + 1] == '{')
                 {
                     int close = translated.IndexOf("}}", i + 2, StringComparison.Ordinal);
+                    int pipe = translated.IndexOf('|', i + 2);
+                    int nested = translated.IndexOf("{{", i + 2, StringComparison.Ordinal);
+                    // In Qud {{color|visible text}}, only the prefix is markup.
+                    // Nested payloads are scanned normally; unrendered no-pipe markers stay excluded.
+                    if (pipe > i + 1 && (close < 0 || pipe < close) && (nested < 0 || pipe < nested))
+                    {
+                        i = pipe;
+                        continue;
+                    }
                     if (close > i) { i = close + 1; continue; }
                 }
                 if ((c >= 'А' && c <= 'я') || c == 'Ё' || c == 'ё') cyr++;
@@ -24339,6 +24293,18 @@ namespace RussianLocalization
 
                 
 
+                // Repeated native SetText(current translated text) is a no-op.
+                // Keep the remembered original only while this very skin still displays the exact saved value.
+                if (__instance != null && _utsTextField != null &&
+                    TryGetUtsOriginalForCurrent(__instance, text, out string savedOriginal))
+                {
+                    try
+                    {
+                        if (string.Equals(_utsTextField.GetValue(__instance) as string, text, StringComparison.Ordinal)) return;
+                    }
+                    catch { /* Continue the ordinary path if the skin field cannot be read. */ }
+                }
+
                 bool hasCyr, hasEng;
 
                 ScanAlpha(text, out hasCyr, out hasEng);
@@ -24988,6 +24954,7 @@ namespace RussianLocalization
             {
                 _uiLastText.Clear();
                 _tmpLastText.Clear();
+                try { if (TranslationEngine.IsEnabled) RetranslateRestoredUIToolkit(); } catch { }
                 try { if (TranslationEngine.IsEnabled) TranslationEngine.RetranslateVisibleUITextSkins(); } catch { }
                 if (_instance != null)
                 {
@@ -25604,71 +25571,177 @@ namespace RussianLocalization
                 }
             }
 
-            private static void RestoreVisualTree(object element, int depth)
+            // F10 only: the periodic 250ms scanner is intentionally unchanged.
+            // Remembered weak-table keys let us restore exact objects without walking half-built Unity trees.
+            private sealed class F10RestoredUiValue
             {
-                if (element == null || _cachedTextElementType == null || depth >= MaxWalkDepth) return;
-                if (_cachedTextElementType.IsInstanceOfType(element))
-                {
-                    if (_textPropInfo == null)
-                    {
-                        _textPropInfo = _cachedTextElementType.GetProperty("text",
-                            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-                    }
-                    if (_textPropInfo != null && _textPropInfo.CanRead && _textPropInfo.CanWrite)
-                    {
-                        try
-                        {
-                            string cur = _textPropInfo.GetValue(element) as string;
-                            string orig;
-                            if (!string.IsNullOrEmpty(cur)
-                                && TranslationEngine.TryGetUITextOriginalForCurrent(element, cur, out orig)
-                                && !string.IsNullOrEmpty(orig))
-                            {
-                                _textPropInfo.SetValue(element, orig);
-                            }
-                            TranslationEngine.ClearUITextTranslation(element);
-                        }
-                        catch { }
-                    }
-                }
+                internal WeakReference Element;
+                internal string Original;
+                internal string Translated;
+                internal bool Tooltip;
+            }
+
+            private const int MaxF10UiValues = 32768;
+            private static readonly List<F10RestoredUiValue> _f10RestoredUi = new List<F10RestoredUiValue>();
+            private static System.Type _f10VisualElementType;
+            private static int _f10TreeBudget;
+            private static readonly HashSet<object> _f10Seen = new HashSet<object>();
+
+            private static bool F10MainThread()
+            {
+                return TranslationEngine.MainThreadId == -1 ||
+                    System.Threading.Thread.CurrentThread.ManagedThreadId == TranslationEngine.MainThreadId;
+            }
+
+            private static bool TrySnapshotF10VisualElements(System.Runtime.CompilerServices.ConditionalWeakTable<object, UtsSavedTranslation> table, out List<object> keys)
+            {
+                keys = new List<object>();
+                // Older Mono builds may not expose the enumerable interface; retain bounded native tree fallback.
+                var entries = (object)table as System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<object, UtsSavedTranslation>>;
+                if (entries == null || _f10VisualElementType == null) return false;
                 try
                 {
-                    var tooltipProp = element.GetType().GetProperty("tooltip",
-                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-                    if (tooltipProp != null && tooltipProp.CanWrite && tooltipProp.PropertyType == typeof(string))
+                    foreach (var entry in entries)
                     {
-                        string curTip = tooltipProp.GetValue(element, null) as string;
-                        string origTip;
-                        if (!string.IsNullOrEmpty(curTip)
-                            && TranslationEngine.TryGetUITooltipOriginalForCurrent(element, curTip, out origTip)
-                            && !string.IsNullOrEmpty(origTip))
+                        if (entry.Key == null || !_f10VisualElementType.IsInstanceOfType(entry.Key)) continue;
+                        if (keys.Count >= MaxF10UiValues) return false;
+                        keys.Add(entry.Key);
+                    }
+                    return true;
+                }
+                catch { return false; }
+            }
+
+            private static void ClearF10UiPair(object element, bool tooltip)
+            {
+                if (tooltip) TranslationEngine.ClearUITooltipTranslation(element);
+                else TranslationEngine.ClearUITextTranslation(element);
+            }
+
+            private static void RestoreF10UiValue(object element, bool tooltip)
+            {
+                if (element == null || _f10VisualElementType == null || !_f10VisualElementType.IsInstanceOfType(element)) return;
+                try
+                {
+                    var prop = element.GetType().GetProperty(tooltip ? "tooltip" : "text",
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                    if (prop == null || !prop.CanRead || !prop.CanWrite || prop.PropertyType != typeof(string)) return;
+                    string cur = prop.GetValue(element, null) as string;
+                    string original;
+                    bool found = tooltip
+                        ? TranslationEngine.TryGetUITooltipOriginalForCurrent(element, cur, out original)
+                        : TranslationEngine.TryGetUITextOriginalForCurrent(element, cur, out original);
+                    if (found && !string.IsNullOrEmpty(original))
+                    {
+                        prop.SetValue(element, original, null);
+                        if (_f10RestoredUi.Count < MaxF10UiValues &&
+                            string.Equals(prop.GetValue(element, null) as string, original, StringComparison.Ordinal))
                         {
-                            tooltipProp.SetValue(element, origTip, null);
+                            _f10RestoredUi.Add(new F10RestoredUiValue {
+                                Element = new WeakReference(element), Original = original, Translated = cur, Tooltip = tooltip
+                            });
                         }
-                        TranslationEngine.ClearUITooltipTranslation(element);
+                    }
+                    ClearF10UiPair(element, tooltip);
+                }
+                catch { }
+            }
+
+            private static void RetranslateRestoredUIToolkit()
+            {
+                if (!TranslationEngine.IsEnabled || !F10MainThread() || _f10RestoredUi.Count == 0) return;
+                var restored = _f10RestoredUi.ToArray();
+                _f10RestoredUi.Clear();
+                foreach (var value in restored)
+                {
+                    var element = value.Element.Target;
+                    if (element == null) continue;
+                    try
+                    {
+                        var prop = element.GetType().GetProperty(value.Tooltip ? "tooltip" : "text",
+                            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                        if (prop == null || !prop.CanRead || !prop.CanWrite || prop.PropertyType != typeof(string)
+                            || !string.Equals(prop.GetValue(element, null) as string, value.Original, StringComparison.Ordinal)) continue;
+                        // The setter prefix recognizes an already remembered translation and will not retranslate it.
+                        if (value.Tooltip) TranslationEngine.RememberUITooltipTranslation(element, value.Original, value.Translated);
+                        else TranslationEngine.RememberUITextTranslation(element, value.Original, value.Translated);
+                        prop.SetValue(element, value.Translated, null);
+                        if (!string.Equals(prop.GetValue(element, null) as string, value.Translated, StringComparison.Ordinal))
+                            ClearF10UiPair(element, value.Tooltip);
+                    }
+                    catch { ClearF10UiPair(element, value.Tooltip); }
+                }
+            }
+
+            private static System.Collections.IEnumerable GetF10VisualChildren(object element)
+            {
+                if (element == null || _f10VisualElementType == null) return null;
+                // Public hierarchy.Children() includes actual visual children, even with contentContainer.
+                // Keep old property/API fallback for older Unity releases; this is never used by the timer.
+                try
+                {
+                    var hierarchy = _f10VisualElementType.GetProperty("hierarchy", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                    if (hierarchy != null)
+                    {
+                        var value = hierarchy.GetValue(element, null);
+                        if (value != null)
+                        {
+                            var method = value.GetType().GetMethod("Children", System.Type.EmptyTypes);
+                            if (method != null) return method.Invoke(value, EmptyArgs) as System.Collections.IEnumerable;
+                        }
+                    }
+                    var children = _f10VisualElementType.GetMethod("Children", System.Type.EmptyTypes);
+                    if (children != null) return children.Invoke(element, EmptyArgs) as System.Collections.IEnumerable;
+                    var oldChildren = _f10VisualElementType.GetProperty("children", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                    return oldChildren == null ? null : oldChildren.GetValue(element, null) as System.Collections.IEnumerable;
+                }
+                catch { return null; }
+            }
+
+            private static void RestoreVisualTree(object element, int depth)
+            {
+                if (element == null || _f10VisualElementType == null || depth >= MaxWalkDepth ||
+                    _f10TreeBudget <= 0 || !_f10Seen.Add(element)) return;
+                _f10TreeBudget--;
+                RestoreF10UiValue(element, false);
+                RestoreF10UiValue(element, true);
+                var children = GetF10VisualChildren(element);
+                if (children == null) return;
+                // Snapshot before invoking setters, as a virtualized row may rebuild children.
+                var snapshot = new List<object>();
+                try
+                {
+                    foreach (var child in children)
+                    {
+                        if (snapshot.Count >= _f10TreeBudget) break;
+                        if (child != null) snapshot.Add(child);
                     }
                 }
                 catch { }
-                if (_childrenPropInfo == null)
-                {
-                    _childrenPropInfo = element.GetType().GetProperty("children",
-                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-                }
-                if (_childrenPropInfo == null) return;
-                System.Collections.IEnumerable children;
-                try { children = _childrenPropInfo.GetValue(element) as System.Collections.IEnumerable; }
-                catch { return; }
-                if (children == null) return;
-                foreach (var child in children)
-                {
-                    RestoreVisualTree(child, depth + 1);
-                }
+                foreach (var child in snapshot) RestoreVisualTree(child, depth + 1);
             }
 
             internal static void RestoreAllUIToolkit()
             {
                 try { ResolveUITypes(); } catch { }
-                if (!_typesResolved) return;
+                if (!_typesResolved || !F10MainThread()) return;
+                _f10RestoredUi.Clear();
+                _f10VisualElementType = _cachedTextElementType == null ? null :
+                    _cachedTextElementType.Assembly.GetType("UnityEngine.UIElements.VisualElement");
+                if (_f10VisualElementType == null) return;
+                List<object> textKeys, tooltipKeys;
+                if (TrySnapshotF10VisualElements(_utsSavedTranslation, out textKeys)
+                    && TrySnapshotF10VisualElements(_utsSavedTooltipTranslation, out tooltipKeys)
+                    && textKeys.Count + tooltipKeys.Count <= MaxF10UiValues)
+                {
+                    foreach (var element in textKeys) RestoreF10UiValue(element, false);
+                    foreach (var element in tooltipKeys) RestoreF10UiValue(element, true);
+                    _uiLastText.Clear();
+                    return;
+                }
+                try { TranslationEngine.LogInfo("[RussianLocalization] F10 tracked UI snapshot unavailable or bounded; using one-shot visual hierarchy fallback."); } catch { }
+                _f10TreeBudget = MaxF10UiValues;
+                _f10Seen.Clear();
                 int panelCount = 0;
                 try
                 {
@@ -25758,6 +25831,9 @@ namespace RussianLocalization
                     }
                     catch { }
                 }
+                if (_f10TreeBudget <= 0) { try { TranslationEngine.LogInfo("[RussianLocalization] F10 UI hierarchy node limit reached; remaining UI may need reopening."); } catch { } }
+                _f10Seen.Clear();
+                _f10TreeBudget = 0;
                 _uiLastText.Clear();
             }
 
@@ -30121,10 +30197,9 @@ namespace RussianLocalization
             {
                 if (__instance is XRL.World.Conversations.Choice choice)
                 {
-                    // Фиксируем _Hash по английскому тексту до его замены на русский.
-                    // Также запоминаем хеш в таблице по ключу (корень, ID): даже если
-                    // игра пересчитает Hash уже по русскому Text, Visited найдёт английский.
-                    ConversationTranslation.RememberChoiceHashes(choice);
+                    // Читаем нативный хеш именно этого экземпляра до перевода.
+                    // ID автоматически созданных реплик не уникален без текста.
+                    ConversationTranslation.PrimeChoiceHash(choice);
                 }
                 ConversationTranslation.TranslateElement(__instance);
             }
@@ -30141,73 +30216,20 @@ namespace RussianLocalization
         public static void Postfix(XRL.World.Conversations.Choice __instance, ref bool __result)
         {
             if (__result || __instance == null || !TranslationEngine.Initialized || !TranslationEngine.IsEnabled) return;
-            try { __result = ConversationTranslation.IsLegacyVisited(__instance) || ConversationTranslation.IsRememberedVisited(__instance); }
+            try { __result = ConversationTranslation.IsLegacyVisited(__instance); }
             catch { }
         }
     }
 
     internal static class ConversationTranslation
     {
-        private static readonly System.Collections.Generic.Dictionary<ulong, ulong> _rememberedChoiceHashes =
-            new System.Collections.Generic.Dictionary<ulong, ulong>();
-
-        private static ulong GetChoiceKey(XRL.World.Conversations.Choice choice)
-        {
-            XRL.World.Conversations.IConversationElement parent = choice.Parent;
-            while (parent != null && parent.Parent != null) parent = parent.Parent;
-            string rootId = parent != null && parent.ID != null ? parent.ID : "[Unknown]";
-            ulong hash = Genkit.Hash.FNV1A64(rootId);
-            hash = Genkit.Hash.FNV1A64(choice.ID ?? string.Empty, hash);
-            return hash;
-        }
-
-        private static string GetChoiceHashText(XRL.World.Conversations.Choice choice)
-        {
-            string text = null;
-            var texts = choice.Texts;
-            if (texts != null && texts.Count > 0 && texts[0] != null) text = texts[0].Text;
-            if (text == null) text = choice.Text;
-            if (string.IsNullOrEmpty(text)) text = "[Empty]";
-            return text;
-        }
-
-        internal static void RememberChoiceHashes(XRL.World.Conversations.Choice choice)
+        internal static void PrimeChoiceHash(XRL.World.Conversations.Choice choice)
         {
             if (choice == null) return;
-            try
-            {
-                ulong key = GetChoiceKey(choice);
-                ulong fromProp = choice.Hash; // кэшированный английский хеш, если он уже прочитан игрой
-                if (fromProp != 0)
-                {
-                    if (_rememberedChoiceHashes.Count > 20000) _rememberedChoiceHashes.Clear();
-                    _rememberedChoiceHashes[key] = fromProp;
-                }
-                ulong fromText = ComputeChoiceHash(choice, GetChoiceHashText(choice));
-                if (fromText != 0 && !_rememberedChoiceHashes.ContainsKey(key))
-                {
-                    if (_rememberedChoiceHashes.Count > 20000) _rememberedChoiceHashes.Clear();
-                    _rememberedChoiceHashes[key] = fromText;
-                }
-            }
+            // Choice.Hash caches the text-based native identity on this object.
+            // Never share a remembered value by conversation root + Choice.ID.
+            try { _ = choice.Hash; }
             catch { }
-        }
-
-        internal static bool IsRememberedVisited(XRL.World.Conversations.Choice choice)
-        {
-            if (choice == null) return false;
-            try
-            {
-                ulong remembered;
-                if (_rememberedChoiceHashes.TryGetValue(GetChoiceKey(choice), out remembered)
-                    && remembered != 0
-                    && XRL.World.Conversations.Choice.Hashes.Contains(remembered))
-                {
-                    return true;
-                }
-            }
-            catch { }
-            return false;
         }
 
         internal static bool IsLegacyVisited(XRL.World.Conversations.Choice choice)
